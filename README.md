@@ -140,6 +140,7 @@ El proyecto vive en **otra cuenta de Supabase**, distinta de la de oficina y nac
 - Se inicia sesión con **usuario y contraseña**. Internamente cada usuario es `usuario@calendariogem.local`, un correo ficticio que nunca recibe mensajes.
 - El administrador crea usuarios desde **Usuarios > Nuevo usuario**, con una contraseña temporal y un color identificador. El usuario debe cambiar la contraseña en su primer ingreso.
 - **Color identificador:** el admin lo elige con el selector visual, el código HEX o los valores R/G/B. Hay colores sugeridos y no hay límite. No se puede repetir el color de otro usuario, y la app advierte si es muy parecido.
+- En **Editar**, el admin puede cambiar el **usuario** con el que alguien inicia sesión (la contraseña no cambia). Se hace con la acción `set_username` de la Edge Function `admin-users`, que cambia el perfil y el correo interno de Auth.
 - Si alguien olvida su contraseña, el admin usa **Restablecer contraseña** y le entrega la nueva contraseña temporal.
 - Desactivar un usuario bloquea su acceso de inmediato y conserva toda su información.
 - El admin no puede cambiar su propio rol ni desactivarse, así que siempre queda al menos un administrador.

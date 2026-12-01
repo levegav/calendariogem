@@ -650,6 +650,14 @@ Pedido de Luis: que las reuniones de Outlook avisen y notifiquen como los record
 - Solo cambia la app (sin migraciones ni cambios en el script de la VM). Las reuniones de Outlook siguen con su ventana de 31 días atrás.
 - Pruebas: 2 nuevas en `CalendarPage.test.tsx` (límite al navegar y búsqueda). `npm run check`: 194 pruebas, lint, tipos y build. Capturas en local (mes en claro y oscuro, año).
 
+## Ajuste del 01/12/2026: cambiar el nombre de usuario
+
+- Pedido de Luis: al editar un usuario se podía cambiar el nombre completo, pero no el **usuario** con el que inicia sesión.
+- Ahora "Editar" tiene el campo **Usuario** (mismas reglas que al crear). Al cambiarlo avisa: "A partir de ahora esta persona inicia sesión con «…». La contraseña no cambia."
+- Base de datos (`20261201120000_cambiar_usuario.sql`): `admin_set_username` (solo admin, minúsculas, formato, no repetido; queda en la auditoría).
+- Edge Function `admin-users`, acción `set_username`: primero la BD y después el correo interno de Auth (`usuario@calendariogem.local`); si Auth falla, deshace el cambio en la BD.
+- Pruebas: `10_cambiar_usuario.test.sql` (7; total 267), 2 nuevas en `UsersPage.test.tsx` (`npm run check`: 196). Probado en local de punta a punta: entra con el nombre nuevo, el viejo ya no sirve, no deja repetir.
+
 ## Lista de verificación de la entrega
 
 - [x] Fases 0 a 8 aprobadas: proyecto entregado (2026-11-17).

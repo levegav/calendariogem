@@ -323,6 +323,9 @@ isOneToOne: false
 "admin_set_outlook_email":
 { Args: { "p_email": string,"p_user_id": string }; Returns: undefined
                            },
+"admin_set_username":
+{ Args: { "p_user_id": string,"p_username": string }; Returns: undefined
+                           },
 "admin_update_user":
 { Args: { "p_active": boolean,"p_color": string,"p_full_name": string,"p_general_access"?: boolean,"p_role": Database["public"]['Enums']["user_role"],"p_user_id": string }; Returns: undefined
                            },

@@ -50,6 +50,11 @@ export function createUser(input: {
   return invokeAdminUsers({ action: 'create', ...input })
 }
 
+/** Cambia el nombre de usuario con el que se inicia sesión. */
+export function setUsername(userId: string, username: string): Promise<void> {
+  return invokeAdminUsers({ action: 'set_username', user_id: userId, username })
+}
+
 export function setUserActive(userId: string, active: boolean): Promise<void> {
   return invokeAdminUsers({ action: 'set_active', user_id: userId, active })
 }

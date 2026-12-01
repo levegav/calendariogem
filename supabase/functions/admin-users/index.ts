@@ -1,6 +1,6 @@
 // Edge Function de administración de usuarios (solo admin).
 // Es la única pieza que usa la clave secreta, que nunca sale del servidor.
-// Acciones: create (con correo de Outlook opcional), set_active, reset_password.
+// Acciones: create (con correo de Outlook opcional), set_username, set_active, reset_password.
 //
 // Doble verificación: aquí se exige un admin activo, y además los cambios de
 // perfil se hacen con la sesión del llamador mediante funciones SQL que vuelven
@@ -179,6 +179,43 @@ async function createUser(ctx: Context, body: Record<string, unknown>) {
   return { id: data.user.id, username }
 }
 
+async function setUsername(ctx: Context, body: Record<string, unknown>) {
+  const userId = validateUserId(body.user_id)
+  const username = String(body.username ?? '').trim().toLowerCase()
+  if (!USERNAME_PATTERN.test(username)) {
+    throw new HttpError(400, 'El usuario debe tener de 3 a 30 caracteres: letras, números, punto, guion o guion bajo.')
+  }
+
+  const { data: profile, error: profileError } = await ctx.caller
+    .from('profiles')
+    .select('username')
+    .eq('id', userId)
+    .maybeSingle()
+  if (profileError) throw profileError
+  if (!profile) throw new HttpError(404, 'El usuario no existe.')
+  if (profile.username === username) return { id: userId, username }
+
+  // Primero la BD (vuelve a validar que sea admin, que no se repita y deja la auditoría).
+  const { error: dbError } = await ctx.caller.rpc('admin_set_username', { p_user_id: userId, p_username: username })
+  if (dbError) throw new HttpError(400, dbError.message)
+
+  // Luego el correo interno con el que se inicia sesión. Si falla, se deshace el cambio en la BD.
+  const { error: authError } = await ctx.service.auth.admin.updateUserById(userId, {
+    email: `${username}@${USERNAME_DOMAIN}`,
+    email_confirm: true,
+  })
+  if (authError) {
+    console.error('cambiar usuario en Auth', authError)
+    await ctx.caller.rpc('admin_set_username', { p_user_id: userId, p_username: profile.username })
+    if (authError.code === 'email_exists' || /already/i.test(authError.message)) {
+      throw new HttpError(409, 'Ese nombre de usuario ya existe.')
+    }
+    throw new HttpError(500, 'No se pudo cambiar el nombre de usuario. Intente de nuevo.')
+  }
+
+  return { id: userId, username }
+}
+
 async function setActive(ctx: Context, body: Record<string, unknown>) {
   const userId = validateUserId(body.user_id)
   if (typeof body.active !== 'boolean') {
@@ -282,6 +319,8 @@ Deno.serve(async (req) => {
     switch (body.action) {
       case 'create':
         return json(200, await createUser(ctx, body))
+      case 'set_username':
+        return json(200, await setUsername(ctx, body))
       case 'set_active':
         return json(200, await setActive(ctx, body))
       case 'reset_password':

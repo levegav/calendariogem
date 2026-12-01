@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeAuth, fakeProfile, renderWithAuth } from '../../test/fakeAuth'
-import { createUser, listUsers, resetUserPassword, setUserActive, updateUser } from './api'
+import { createUser, listUsers, resetUserPassword, setUserActive, setUsername, updateUser } from './api'
 import { getAgentStatus, listOutlookLinks, setOutlookEmail, syncOutlookNow } from './outlook'
 import { UsersPage } from './UsersPage'
 
@@ -17,6 +17,7 @@ vi.mock('./api', () => ({
   listUsers: vi.fn(),
   createUser: vi.fn(),
   updateUser: vi.fn(),
+  setUsername: vi.fn(),
   setUserActive: vi.fn(),
   resetUserPassword: vi.fn(),
 }))
@@ -33,6 +34,7 @@ beforeEach(() => {
   vi.mocked(listUsers).mockResolvedValue([carlos, admin])
   vi.mocked(createUser).mockResolvedValue({ id: 'nuevo', username: 'maria' })
   vi.mocked(updateUser).mockResolvedValue(undefined)
+  vi.mocked(setUsername).mockReset().mockResolvedValue(undefined)
   vi.mocked(setUserActive).mockResolvedValue(undefined)
   vi.mocked(resetUserPassword).mockResolvedValue(undefined)
   vi.mocked(listOutlookLinks).mockResolvedValue([])
@@ -112,6 +114,35 @@ describe('UsersPage', () => {
       general_access: false,
     })
     expect(await screen.findByText('Usuario actualizado.')).toBeInTheDocument()
+  })
+
+  it('cambia el nombre de usuario con el que inicia sesión', async () => {
+    renderPage()
+    const card = (await screen.findByText('Carlos Mora')).closest('li')!
+    await userEvent.click(within(card).getByRole('button', { name: 'Editar' }))
+    const field = within(card).getByRole('textbox', { name: 'Usuario' })
+    expect(field).toHaveValue('carlos')
+    await userEvent.clear(field)
+    await userEvent.type(field, 'mal usuario')
+    await userEvent.click(within(card).getByRole('button', { name: 'Guardar' }))
+    expect(within(card).getByRole('alert')).toHaveTextContent('El usuario debe tener de 3 a 30 caracteres')
+    expect(setUsername).not.toHaveBeenCalled()
+
+    await userEvent.clear(field)
+    await userEvent.type(field, 'Carlos.Mora')
+    expect(within(card).getByText(/A partir de ahora esta persona inicia sesión con «carlos.mora»/)).toBeInTheDocument()
+    await userEvent.click(within(card).getByRole('button', { name: 'Guardar' }))
+    expect(setUsername).toHaveBeenCalledWith('carlos', 'carlos.mora')
+    expect(await screen.findByText('Usuario actualizado.')).toBeInTheDocument()
+  })
+
+  it('si no cambia el nombre de usuario, no lo envía', async () => {
+    renderPage()
+    const card = (await screen.findByText('Carlos Mora')).closest('li')!
+    await userEvent.click(within(card).getByRole('button', { name: 'Editar' }))
+    await userEvent.click(within(card).getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText('Usuario actualizado.')).toBeInTheDocument()
+    expect(setUsername).not.toHaveBeenCalled()
   })
 
   it('da acceso al calendario general y lo muestra en la lista', async () => {

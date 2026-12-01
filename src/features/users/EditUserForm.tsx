@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { ColorPicker } from '../../components/ColorPicker'
-import type { UserRole } from '../../lib/auth'
+import { normalizeUsername, USERNAME_PATTERN, type UserRole } from '../../lib/auth'
 import { isColorAvailable } from '../../lib/colors'
 import { toSpanishMessage } from '../../lib/errors'
 import type { Profile } from '../auth/AuthContext'
-import { updateUser } from './api'
+import { setUsername, updateUser } from './api'
 import { GeneralAccessField } from './GeneralAccessField'
 import { normalizeOutlookEmail, outlookEmailProblem, setOutlookEmail } from './outlook'
 import { OutlookEmailField } from './OutlookEmailField'
@@ -26,6 +26,7 @@ export function EditUserForm({
   onSaved: () => void
   onCancel: () => void
 }) {
+  const [username, setUsernameValue] = useState(user.username)
   const [fullName, setFullName] = useState(user.full_name)
   const [role, setRole] = useState<UserRole>(user.role)
   const [color, setColor] = useState(user.color)
@@ -37,6 +38,11 @@ export function EditUserForm({
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setError(null)
+    const newUsername = normalizeUsername(username)
+    if (!USERNAME_PATTERN.test(newUsername)) {
+      setError('El usuario debe tener de 3 a 30 caracteres: letras minúsculas, números, punto, guion o guion bajo.')
+      return
+    }
     if (!fullName.trim()) {
       setError('Ingrese el nombre completo.')
       return
@@ -52,6 +58,9 @@ export function EditUserForm({
     }
     setSubmitting(true)
     try {
+      if (newUsername !== user.username) {
+        await setUsername(user.id, newUsername)
+      }
       await updateUser({
         id: user.id,
         full_name: fullName.trim(),
@@ -77,6 +86,23 @@ export function EditUserForm({
           {error}
         </p>
       )}
+      <div className="field">
+        <label className="field">
+          <span>Usuario</span>
+          <input
+            autoCapitalize="none"
+            spellCheck={false}
+            autoComplete="off"
+            value={username}
+            onChange={(e) => setUsernameValue(e.target.value)}
+          />
+        </label>
+        <small className="muted">
+          {normalizeUsername(username) !== user.username
+            ? `A partir de ahora ${isSelf ? 'usted' : 'esta persona'} inicia sesión con «${normalizeUsername(username) || '…'}». La contraseña no cambia.`
+            : 'Con este nombre inicia sesión. Sin espacios ni tildes.'}
+        </small>
+      </div>
       <label className="field">
         <span>Nombre completo</span>
         <input value={fullName} onChange={(e) => setFullName(e.target.value)} />
