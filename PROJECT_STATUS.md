@@ -19,7 +19,7 @@
 | 11 | Calendario general compartido entre usuarios con acceso | Terminada (aprobada) |
 | 12 | Reuniones de Outlook (un solo sentido, solo lectura) | Terminada (aprobada) |
 | 13 | Avisos y notificaciones de las reuniones de Outlook | Terminada (aprobada) |
-| 14 | FLOCK: tareas de Jira (solo lectura, en vivo) | Publicada (03/12/2026), pendiente de prueba real y aprobación |
+| 14 | FLOCK: tareas de Jira (solo lectura, en vivo) | Terminada (aprobada) |
 | 15 | FLOCK: simulación del plan del día (sin escribir en Outlook) | Pendiente (necesita las reglas de la spec) |
 | Posteriores | Recurrencia, exportar a Excel, feriados, sincronización con Google | — |
 
@@ -660,7 +660,7 @@ Pedido de Luis: que las reuniones de Outlook avisen y notifiquen como los record
 - Edge Function `admin-users`, acción `set_username`: primero la BD y después el correo interno de Auth (`usuario@calendariogem.local`); si Auth falla, deshace el cambio en la BD.
 - Pruebas: `10_cambiar_usuario.test.sql` (7; total 267), 2 nuevas en `UsersPage.test.tsx` (`npm run check`: 196). Probado en local de punta a punta: entra con el nombre nuevo, el viejo ya no sirve, no deja repetir.
 
-## Fase 14: FLOCK, tareas de Jira (03/12/2026, en revisión)
+## Fase 14: FLOCK, tareas de Jira (03/12/2026, aprobada)
 
 Pedido: primera fase de FLOCK (priorizar tareas de Jira y, más adelante, planificar bloques en Outlook), como módulo dentro del Calendario GEM para **un usuario piloto**. La persona final **no es Luis**: Luis prueba con su cuenta y después se le asigna a esa persona sin cambiar código.
 
@@ -693,7 +693,7 @@ Pedido: primera fase de FLOCK (priorizar tareas de Jira y, más adelante, planif
 - Integración (`tests/integration/flock.test.ts`, con la función servida en local): sin FLOCK 403, sin conexión 409, y con un sitio inexistente y un token falso la función llegó a Atlassian, que respondió 404, y guardó el estado "no encontrado". Todas las de integración: 30.
 - Capturas en local con respuesta simulada: lista en claro y oscuro, celular de 390 px (sin desbordes), conexión y token vencido.
 - Publicada el 03/12/2026: migración aplicada en el proyecto real (por el pooler, con el hotspot), función `flock-jira` desplegada (sin sesión responde 401 y desde otro origen 403) y app en Cloudflare.
-- Pendiente: la prueba real con el token de Luis en producción.
+- Prueba real (03/12/2026): Luis conectó su cuenta (`gemconsultinginc.atlassian.net`) y aparecieron sus 2 tareas abiertas del proyecto IT Projects. No hubo restricción por IP: Supabase consulta Jira directamente.
 
 ## Lista de verificación de la entrega
 
