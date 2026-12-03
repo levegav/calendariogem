@@ -57,6 +57,7 @@ export function AppLayout() {
 
             <nav className={styles.nav} aria-label="Principal" onClick={() => setMenuOpen(false)}>
               <NavItem to="/" end icon="calendar" label="Calendario" />
+              {profile.flock_access && <NavItem to="/tareas" icon="tasks" label="Tareas" />}
               <NavItem to="/perfil" icon="user" label="Mi perfil" />
               {isAdmin(profile.role) && (
                 <>

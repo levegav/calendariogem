@@ -228,6 +228,11 @@ export function UsersPage() {
                         Calendario general
                       </span>
                     )}
+                    {user.flock_access && (
+                      <span className="badge badge-flock" title="Usa FLOCK: ve sus tareas de Jira">
+                        FLOCK
+                      </span>
+                    )}
                     {user.active && user.must_change_password && (
                       <span className="badge badge-warning">Contraseña temporal</span>
                     )}

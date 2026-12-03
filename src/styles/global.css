@@ -931,3 +931,20 @@ h2 {
   border-radius: 3px;
   background: var(--outlook);
 }
+
+/* =============================================================================
+   FLOCK (Fase 14): tareas de Jira. Azul de Jira para distinguirlas.
+   ========================================================================== */
+:root {
+  --jira: #0c66e4;
+}
+
+:root[data-theme='dark'] {
+  --jira: #579dff;
+}
+
+.badge-flock {
+  background: color-mix(in srgb, var(--jira) 14%, var(--color-surface));
+  color: var(--jira);
+  letter-spacing: 0.04em;
+}

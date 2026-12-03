@@ -29,3 +29,12 @@ export function RequireRole({ roles }: { roles: UserRole[] }) {
   }
   return <Outlet />
 }
+
+/** Solo para quien usa FLOCK (la base de datos y la Edge Function aplican el permiso real). */
+export function RequireFlock() {
+  const { state } = useAuth()
+  if (state.status !== 'signedIn' || !state.profile.flock_access) {
+    return <Navigate to="/" replace />
+  }
+  return <Outlet />
+}

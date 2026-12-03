@@ -18,6 +18,10 @@ vi.mock('../features/notifications/decisions', () => ({
   listPendingDecisions: vi.fn(() => Promise.resolve([])),
   resolveDecision: vi.fn(),
 }))
+vi.mock('../features/flock/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../features/flock/api')>()),
+  getJiraConnection: vi.fn(() => Promise.resolve(null)),
+}))
 vi.mock('../features/categories/api', () => ({ listCategories: vi.fn(() => Promise.resolve([])) }))
 vi.mock('../features/users/outlook', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../features/users/outlook')>()),
@@ -123,5 +127,17 @@ describe('administración', () => {
     expect(await screen.findByRole('link', { name: 'Calendario', current: 'page' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Categorías' })).not.toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/')
+  })
+
+  it('solo quien usa FLOCK ve y entra a Tareas', async () => {
+    const router = renderWithAuth(routes, '/tareas', fakeAuth({ status: 'signedIn', profile: fakeProfile() }))
+    expect(await screen.findByRole('link', { name: 'Calendario', current: 'page' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Tareas' })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
+    cleanup()
+
+    renderWithAuth(routes, '/tareas', fakeAuth({ status: 'signedIn', profile: fakeProfile({ flock_access: true }) }))
+    expect(await screen.findByRole('heading', { name: 'Conexión con Jira' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Tareas', current: 'page' })).toBeInTheDocument()
   })
 })

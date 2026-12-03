@@ -171,14 +171,14 @@ isOneToOne: true
                   ]
                 },"profiles": {
                   Row: {
-                    "active": boolean,"color": string,"created_at": string,"full_name": string,"general_access": boolean,"id": string,"must_change_password": boolean,"role": Database["public"]['Enums']["user_role"],"theme": string,"updated_at": string,"username": string
+                    "active": boolean,"color": string,"created_at": string,"flock_access": boolean,"full_name": string,"general_access": boolean,"id": string,"must_change_password": boolean,"role": Database["public"]['Enums']["user_role"],"theme": string,"updated_at": string,"username": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean,"color": string,"created_at"?: string,"full_name": string,"general_access"?: boolean,"id": string,"must_change_password"?: boolean,"role"?: Database["public"]['Enums']["user_role"],"theme"?: string,"updated_at"?: string,"username": string
+                    "active"?: boolean,"color": string,"created_at"?: string,"flock_access"?: boolean,"full_name": string,"general_access"?: boolean,"id": string,"must_change_password"?: boolean,"role"?: Database["public"]['Enums']["user_role"],"theme"?: string,"updated_at"?: string,"username": string
                   }
                   Update: {
-                    "active"?: boolean,"color"?: string,"created_at"?: string,"full_name"?: string,"general_access"?: boolean,"id"?: string,"must_change_password"?: boolean,"role"?: Database["public"]['Enums']["user_role"],"theme"?: string,"updated_at"?: string,"username"?: string
+                    "active"?: boolean,"color"?: string,"created_at"?: string,"flock_access"?: boolean,"full_name"?: string,"general_access"?: boolean,"id"?: string,"must_change_password"?: boolean,"role"?: Database["public"]['Enums']["user_role"],"theme"?: string,"updated_at"?: string,"username"?: string
                   }
                   Relationships: [
                     
@@ -327,7 +327,7 @@ isOneToOne: false
 { Args: { "p_user_id": string,"p_username": string }; Returns: undefined
                            },
 "admin_update_user":
-{ Args: { "p_active": boolean,"p_color": string,"p_full_name": string,"p_general_access"?: boolean,"p_role": Database["public"]['Enums']["user_role"],"p_user_id": string }; Returns: undefined
+{ Args: { "p_active": boolean,"p_color": string,"p_flock_access"?: boolean,"p_full_name": string,"p_general_access"?: boolean,"p_role": Database["public"]['Enums']["user_role"],"p_user_id": string }; Returns: undefined
                            },
 "calendar_outlook_events":
 { Args: { "p_from": string,"p_to": string,"p_user_ids": (string)[] }; Returns: {
@@ -380,6 +380,25 @@ isOneToOne: false
       } },
 "complete_password_change":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"flock_delete_jira":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"flock_jira_credentials":
+{ Args: { "p_user_id": string }; Returns: {
+              "email": string,"site": string,"token": string
+            }[]
+                           },
+"flock_jira_report":
+{ Args: { "p_account_name": string,"p_detail": string,"p_status": string,"p_user_id": string }; Returns: undefined
+                           },
+"flock_jira_status":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "account_name": string,"checked_at": string,"email": string,"site": string,"status": string,"status_detail": string,"updated_at": string
+            }[]
+                           },
+"flock_save_jira":
+{ Args: { "p_email": string,"p_site": string,"p_token": string }; Returns: undefined
                            },
 "outlook_agent_checkin":
 { Args: { "p_host": string,"p_version": string }; Returns: undefined

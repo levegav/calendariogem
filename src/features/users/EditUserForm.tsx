@@ -5,6 +5,7 @@ import { isColorAvailable } from '../../lib/colors'
 import { toSpanishMessage } from '../../lib/errors'
 import type { Profile } from '../auth/AuthContext'
 import { setUsername, updateUser } from './api'
+import { FlockAccessField } from './FlockAccessField'
 import { GeneralAccessField } from './GeneralAccessField'
 import { normalizeOutlookEmail, outlookEmailProblem, setOutlookEmail } from './outlook'
 import { OutlookEmailField } from './OutlookEmailField'
@@ -31,6 +32,7 @@ export function EditUserForm({
   const [role, setRole] = useState<UserRole>(user.role)
   const [color, setColor] = useState(user.color)
   const [generalAccess, setGeneralAccess] = useState(user.general_access)
+  const [flockAccess, setFlockAccess] = useState(user.flock_access)
   const [outlookEmail, setOutlookEmailValue] = useState(savedOutlookEmail)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -68,6 +70,7 @@ export function EditUserForm({
         active: user.active,
         color,
         general_access: generalAccess,
+        flock_access: flockAccess,
       })
       if (normalizeOutlookEmail(outlookEmail) !== savedOutlookEmail) {
         await setOutlookEmail(user.id, outlookEmail)
@@ -111,6 +114,7 @@ export function EditUserForm({
       {isSelf && <small className="muted">No puede cambiar su propio rol.</small>}
       <GeneralAccessField checked={generalAccess} onChange={setGeneralAccess} />
       <OutlookEmailField value={outlookEmail} onChange={setOutlookEmailValue} />
+      <FlockAccessField checked={flockAccess} onChange={setFlockAccess} wasChecked={user.flock_access} />
       <ColorPicker value={color} onChange={setColor} users={users} excludeId={user.id} />
       <div className="actions">
         <button type="submit" className="btn btn-primary" disabled={submitting}>

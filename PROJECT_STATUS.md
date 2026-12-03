@@ -19,6 +19,8 @@
 | 11 | Calendario general compartido entre usuarios con acceso | Terminada (aprobada) |
 | 12 | Reuniones de Outlook (un solo sentido, solo lectura) | Terminada (aprobada) |
 | 13 | Avisos y notificaciones de las reuniones de Outlook | Terminada (aprobada) |
+| 14 | FLOCK: tareas de Jira (solo lectura, en vivo) | Terminada en local, pendiente de publicar y aprobar |
+| 15 | FLOCK: simulación del plan del día (sin escribir en Outlook) | Pendiente (necesita las reglas de la spec) |
 | Posteriores | Recurrencia, exportar a Excel, feriados, sincronización con Google | — |
 
 Regla: no se empieza una fase sin la autorización explícita del usuario.
@@ -657,6 +659,40 @@ Pedido de Luis: que las reuniones de Outlook avisen y notifiquen como los record
 - Base de datos (`20261201120000_cambiar_usuario.sql`): `admin_set_username` (solo admin, minúsculas, formato, no repetido; queda en la auditoría).
 - Edge Function `admin-users`, acción `set_username`: primero la BD y después el correo interno de Auth (`usuario@calendariogem.local`); si Auth falla, deshace el cambio en la BD.
 - Pruebas: `10_cambiar_usuario.test.sql` (7; total 267), 2 nuevas en `UsersPage.test.tsx` (`npm run check`: 196). Probado en local de punta a punta: entra con el nombre nuevo, el viejo ya no sirve, no deja repetir.
+
+## Fase 14: FLOCK, tareas de Jira (03/12/2026, en revisión)
+
+Pedido: primera fase de FLOCK (priorizar tareas de Jira y, más adelante, planificar bloques en Outlook), como módulo dentro del Calendario GEM para **un usuario piloto**. La persona final **no es Luis**: Luis prueba con su cuenta y después se le asigna a esa persona sin cambiar código.
+
+**Decisiones**
+- Jira Cloud (`*.atlassian.net`). No hace falta ser admin de Jira: cada persona usa **su propio API token** (vence como máximo en 1 año, Atlassian lo exige) y ve lo mismo que ve en Jira.
+- **Solo lectura y en vivo**: el contenido de las tareas **no se guarda** en Supabase (así no depende de la pregunta de confidencialidad). Solo se guarda el estado de la conexión.
+- El token se guarda **cifrado en Supabase Vault** y es de solo escritura (aprobado por Luis): nadie lo vuelve a leer desde la app, ni el admin.
+- Consulta: `assignee = currentUser() AND statusCategory != Done`, hasta 300 tareas.
+- Sin IA externa. La simulación del plan del día queda para la **fase 15**.
+
+**Base de datos** (`supabase/migrations/20261203120000_flock_jira.sql`)
+- `profiles.flock_access` (lo asigna el admin con `admin_update_user`, nuevo parámetro `p_flock_access`). Quitarlo borra la conexión y el token.
+- `private.flock_jira` (sitio, correo, `secret_id` en Vault, estado). Al borrar la fila se borra el secreto.
+- Usuario con FLOCK: `flock_save_jira` (valida sitio `*.atlassian.net`, correo y token), `flock_delete_jira`, `flock_jira_status` (nunca devuelve el token).
+- Solo service_role: `flock_jira_credentials`, `flock_user_has_access`, `flock_jira_report`.
+
+**Edge Function `flock-jira`**
+- Valida la sesión, lee el token de Vault y consulta Jira (`GET /rest/api/3/myself` y `POST /rest/api/3/search/jql`). Sin redirecciones, 15 s de tiempo máximo.
+- `jira.ts` (sin Deno, se prueba con Vitest): conversión de las tareas, orden de prioridades en inglés y español y mensajes de error (401 token vencido, 403 sin permiso o IP restringida, 404 sitio no encontrado, 429).
+
+**App**
+- Menú **Tareas** solo para quien tiene FLOCK (`RequireFlock`). Primera vez: formulario "Conexión con Jira" (sitio, correo y token, con enlace para crearlo).
+- Lista con resumen (abiertas, vencidas, vencen hoy), búsqueda, filtro por proyecto y orden por vencimiento, prioridad o actualización. Franja de color según el vencimiento y enlace a Jira.
+- Si Jira rechaza el token: "Jira rechazó el token…" con el botón "Revisar la conexión".
+- Usuarios: casilla "FLOCK · Tareas de Jira" al editar (avisa que quitarla borra la conexión) y etiqueta "FLOCK" en la lista.
+
+**Pruebas (03/12/2026)**
+- Base de datos: `11_flock_jira.test.sql`, 30 pruebas (quién asigna FLOCK, validaciones, token cifrado y reemplazado sin dejar restos, la app no lee la tabla, Vault ni el token, cada quien ve lo suyo, usuario desactivado, quitar FLOCK borra todo). Todas: 297.
+- `npm run check`: 223 pruebas (7 de `jira.ts`, 13 de `tasks.ts`, 7 de la pantalla, 1 de rutas y 1 de Usuarios), lint, tipos y build.
+- Integración (`tests/integration/flock.test.ts`, con la función servida en local): sin FLOCK 403, sin conexión 409, y con un sitio inexistente y un token falso la función llegó a Atlassian, que respondió 404, y guardó el estado "no encontrado". Todas las de integración: 30.
+- Capturas en local con respuesta simulada: lista en claro y oscuro, celular de 390 px (sin desbordes), conexión y token vencido.
+- Pendiente: la prueba real con el token de Luis en producción.
 
 ## Lista de verificación de la entrega
 

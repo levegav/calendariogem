@@ -431,3 +431,7 @@ verify_jwt = false
 # Se valida con su propio token (x-agent-token) dentro de la función.
 [functions.outlook-agent]
 verify_jwt = false
+
+# FLOCK: consulta en vivo las tareas de Jira del usuario (valida la sesión adentro).
+[functions.flock-jira]
+verify_jwt = false

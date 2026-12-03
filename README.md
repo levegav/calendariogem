@@ -98,6 +98,17 @@ Las reuniones del calendario de Outlook de cada persona se ven en el Calendario 
 - "Sin permiso en Exchange": falta el permiso de Revisor de esa persona.
 - "Exchange no aceptó la cuenta de la tarea": falta `neptune.gemconsulting.inc` en `BackConnectionHostNames` (loopback check), la tarea no está corriendo como `svccalendario`, o cambió su contraseña (actualizarla en la tarea programada).
 
+## FLOCK: tareas de Jira (Fase 14)
+
+Módulo para priorizar el trabajo con las tareas de **Jira Cloud**. Por ahora es de **solo lectura**.
+
+- El admin marca **FLOCK** al editar un usuario en **Usuarios**. Solo esas personas ven el menú **Tareas**.
+- Cada persona conecta **su propia cuenta**: sitio (`empresa.atlassian.net`), correo de Atlassian y un **API token** creado en https://id.atlassian.com/manage-profile/security/api-tokens ("Crear token de API", el normal, sin alcances). No hace falta ser admin de Jira. El token vence como máximo en un año. Cuando vence, la app lo avisa y se pega uno nuevo en "Conexión con Jira".
+- El token se guarda cifrado en Supabase Vault y nadie puede volver a leerlo desde la app, ni el admin. Solo lo usa la Edge Function `flock-jira`.
+- Las tareas se consultan **en vivo** (asignadas a la persona y no terminadas, hasta 300) y **no se guardan**. Solo queda el estado de la conexión.
+- Si la empresa restringe por IP el acceso a Atlassian, la consulta desde Supabase falla con "sin permiso". La alternativa sería leer Jira desde el agente de la VM.
+- Desplegar la función: `npx supabase functions deploy flock-jira` (con `verify_jwt = false` en `config.toml`, porque la sesión se valida adentro).
+
 ## Instalar la app (teléfono o computadora)
 
 La app es una PWA: se puede instalar y abre en su propia ventana, con su ícono.

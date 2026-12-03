@@ -10,9 +10,13 @@ export async function listUsers(): Promise<Profile[]> {
   return data
 }
 
-/** Cambia nombre, rol, color y acceso al calendario general (la BD valida que quien llama sea admin y que el color esté libre). */
+/**
+ * Cambia nombre, rol, color, acceso al calendario general y FLOCK (la BD valida
+ * que quien llama sea admin y que el color esté libre). Quitar FLOCK borra la
+ * conexión con Jira de esa persona.
+ */
 export async function updateUser(
-  user: Pick<Profile, 'id' | 'full_name' | 'role' | 'active' | 'color' | 'general_access'>,
+  user: Pick<Profile, 'id' | 'full_name' | 'role' | 'active' | 'color' | 'general_access' | 'flock_access'>,
 ): Promise<void> {
   const { error } = await supabase.rpc('admin_update_user', {
     p_user_id: user.id,
@@ -21,6 +25,7 @@ export async function updateUser(
     p_active: user.active,
     p_color: user.color,
     p_general_access: user.general_access,
+    p_flock_access: user.flock_access,
   })
   if (error) throw error
 }

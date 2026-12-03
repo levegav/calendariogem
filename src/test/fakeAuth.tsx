@@ -14,6 +14,7 @@ export function fakeProfile(overrides: Partial<Profile> = {}): Profile {
     color: '#2563eb',
     theme: 'sistema',
     general_access: false,
+    flock_access: false,
     ...overrides,
   }
 }
