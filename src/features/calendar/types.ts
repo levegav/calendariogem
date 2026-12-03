@@ -1,3 +1,5 @@
+import type { JiraTask } from '../flock/tasks'
+
 export type CalendarView = 'dia' | 'semana' | 'mes' | 'ano'
 
 export const VIEW_LABELS: Record<CalendarView, string> = {
@@ -40,6 +42,8 @@ export interface CalendarEvent {
   my_alerts: number[]
   /** Solo en las reuniones traídas de Outlook (de solo lectura; owner = de quién es el calendario). */
   outlook?: OutlookInfo
+  /** Solo en las tareas de Jira (FLOCK): se ven el día que vencen, de solo lectura y sin guardarse. */
+  jira?: JiraTask
 }
 
 export interface OutlookAttendee {

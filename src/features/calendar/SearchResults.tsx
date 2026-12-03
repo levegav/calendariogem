@@ -2,7 +2,7 @@ import { formatLongDate, todayKey } from '../../lib/dates'
 import styles from './calendar.module.css'
 import { shortTime } from './eventText'
 import { groupResults, type DateGroup } from './filters'
-import { eventKind, eventStyle, GENERAL_NAME } from './general'
+import { eventKind, eventStyle, GENERAL_NAME, ownerLabel } from './general'
 import type { CalendarEvent } from './types'
 
 function Group({ group, today, onOpen }: { group: DateGroup; today: string; onOpen: (event: CalendarEvent) => void }) {
@@ -28,7 +28,7 @@ function Group({ group, today, onOpen }: { group: DateGroup; today: string; onOp
                 <small className="muted">
                   <span className={styles.chipDot} aria-hidden="true" /> {event.category.name} ·{' '}
                   {event.is_general && <>{GENERAL_NAME} · </>}
-                  {event.outlook ? 'Calendario de' : 'Creado por'}: {event.owner.full_name}
+                  {ownerLabel(event)}
                   {event.location ? ` · ${event.location}` : ''}
                 </small>
               </span>

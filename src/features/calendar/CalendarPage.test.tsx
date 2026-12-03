@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeAuth, fakeProfile, renderWithAuth } from '../../test/fakeAuth'
 import { listCategories } from '../categories/api'
+import { fetchTasks, type TasksResult } from '../flock/api'
 import { deleteReminder, leaveReminder, listCalendarReminders, listPeople, saveReminder, searchReminders, setMyAlerts } from './api'
 import { CalendarPage } from './CalendarPage'
 import {
@@ -24,6 +25,10 @@ vi.mock('./api', () => ({
   searchReminders: vi.fn(),
 }))
 vi.mock('../categories/api', () => ({ listCategories: vi.fn() }))
+vi.mock('../flock/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../flock/api')>()),
+  fetchTasks: vi.fn(),
+}))
 vi.mock('./outlook', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./outlook')>()),
   listOutlookEvents: vi.fn(),
@@ -47,6 +52,25 @@ const meeting = fakeEvent({
   owner: { id: 'yo', full_name: 'Luis Vega', color: '#2563eb' },
 })
 
+/** Respuesta de Jira de ejemplo (FLOCK): una con fecha este mes y otra sin fecha. */
+const jiraTask = (key: string, summary: string, dueDate: string | null): TasksResult['tasks'][number] => ({
+  key,
+  summary,
+  url: `https://gem.atlassian.net/browse/${key}`,
+  project: { key: 'IP', name: 'IT Projects' },
+  status: { name: 'To Do', category: 'new' },
+  priority: { name: 'Medium', rank: 3 },
+  issueType: 'Task',
+  dueDate,
+  updated: null,
+})
+const jiraResult: TasksResult = {
+  account: { name: 'Luis Vega', email: 'luis@gem.com', site: 'https://gem.atlassian.net' },
+  tasks: [jiraTask('IP-2', 'Test proyecto', '2026-11-20'), jiraTask('IP-4', 'Integración Zoho', null)],
+  truncated: false,
+  fetchedAt: '2026-11-16T16:20:00Z',
+}
+
 function renderAt(path: string) {
   return renderWithAuth(routes, path, fakeAuth({ status: 'signedIn', profile: me }))
 }
@@ -68,6 +92,7 @@ beforeEach(() => {
   vi.mocked(setMyAlerts).mockResolvedValue(undefined)
   vi.mocked(listOutlookEvents).mockResolvedValue([])
   vi.mocked(searchOutlookEvents).mockResolvedValue([])
+  vi.mocked(fetchTasks).mockReset().mockResolvedValue(jiraResult)
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 
@@ -597,6 +622,68 @@ describe('CalendarPage', () => {
       fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar recordatorios' }), { target: { value: 'comite' } })
       expect(await screen.findByRole('button', { name: /Comité de proyecto/ })).toBeInTheDocument()
       expect(searchOutlookEvents).toHaveBeenCalledWith(['yo'], 'comite', 101)
+    })
+  })
+
+  describe('tareas de Jira (FLOCK)', () => {
+    function renderFlock(path = '/') {
+      return renderWithAuth(routes, path, fakeAuth({ status: 'signedIn', profile: { ...me, flock_access: true } }))
+    }
+
+    it('sin FLOCK no se consulta Jira', async () => {
+      renderAt('/')
+      await screen.findByRole('button', { name: /Reunión de equipo/ })
+      expect(fetchTasks).not.toHaveBeenCalled()
+    })
+
+    it('las que tienen fecha se ven el día que vencen y su detalle lleva a Jira', async () => {
+      renderFlock()
+      const chip = await screen.findByRole('button', { name: /IP-2 · Test proyecto, Todo el día, Tarea de Jira/ })
+      expect(chip).toHaveAttribute('data-jira', 'true')
+      expect(screen.queryByText(/Integración Zoho/)).not.toBeInTheDocument()
+      expect(fetchTasks).toHaveBeenCalledTimes(1)
+
+      await userEvent.click(chip)
+      const dialog = screen.getByRole('dialog', { name: 'Test proyecto' })
+      expect(within(dialog).getByText('IT Projects')).toBeInTheDocument()
+      expect(within(dialog).getByText(/Vence en 4 días/)).toBeInTheDocument()
+      expect(within(dialog).getByRole('link', { name: 'Abrir en Jira' })).toHaveAttribute(
+        'href',
+        'https://gem.atlassian.net/browse/IP-2',
+      )
+      expect(within(dialog).queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
+
+      // Cambiar de mes no vuelve a consultar Jira.
+      await userEvent.keyboard('{Escape}')
+      await userEvent.click(screen.getByRole('button', { name: 'Mes siguiente' }))
+      expect(screen.queryByRole('button', { name: /IP-2/ })).not.toBeInTheDocument()
+      expect(fetchTasks).toHaveBeenCalledTimes(1)
+    })
+
+    it('se ocultan con el filtro y no cuentan como "Creados por mí"', async () => {
+      renderFlock()
+      await screen.findByRole('button', { name: /IP-2/ })
+      await userEvent.click(screen.getByRole('button', { name: /^Filtros/ }))
+      await userEvent.click(screen.getByRole('radio', { name: 'Creados por mí' }))
+      expect(screen.queryByRole('button', { name: /IP-2/ })).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('radio', { name: 'Todos' }))
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Tarea de Jira' }))
+      expect(screen.queryByRole('button', { name: /IP-2/ })).not.toBeInTheDocument()
+    })
+
+    it('si Jira falla, el calendario se muestra igual y sin aviso', async () => {
+      vi.mocked(fetchTasks).mockRejectedValue(new Error('token vencido'))
+      renderFlock()
+      expect(await screen.findByRole('button', { name: /Reunión de equipo/ })).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('la búsqueda también encuentra tareas de Jira', async () => {
+      vi.mocked(searchReminders).mockResolvedValue({ results: [], truncated: false })
+      renderFlock()
+      await screen.findByRole('button', { name: /IP-2/ })
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar recordatorios' }), { target: { value: 'test proyecto' } })
+      expect(await screen.findByRole('button', { name: /IP-2 · Test proyecto/ })).toBeInTheDocument()
     })
   })
 })

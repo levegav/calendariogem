@@ -948,3 +948,18 @@ h2 {
   color: var(--jira);
   letter-spacing: 0.04em;
 }
+
+/* Etiqueta "Jira" (tareas en el calendario). */
+.jira-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  border: 1.5px solid var(--jira);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--jira) 10%, var(--color-surface));
+  color: var(--color-text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}

@@ -3,7 +3,7 @@ import { formatTime, toCostaRica, WEEKDAY_SHORT, weekday, type DateKey } from '.
 import styles from './calendar.module.css'
 import { EventChip } from './EventChip'
 import { shortTime } from './eventText'
-import { eventKind, eventOrigin, eventStyle } from './general'
+import { eventKind, eventOrigin, eventStyle, ownerLabel } from './general'
 import { eventsOnDay, isBanner, layoutTimedEvents } from './layout'
 import type { CalendarEvent } from './types'
 
@@ -170,11 +170,12 @@ export function TimeGridView({
                         {shortTime(event)}
                         {event.is_general && <span className="general-tag">General</span>}
                         {event.outlook && <span className="outlook-tag">Outlook</span>}
+                        {event.jira && <span className="jira-tag">Jira</span>}
                       </span>
                     )}
                     {single && height >= 56 && (
                       <span className={styles.blockCreator}>
-                        {event.outlook ? 'Calendario de' : 'Creado por'}: {event.owner.full_name}
+                        {ownerLabel(event)}
                       </span>
                     )}
                   </button>

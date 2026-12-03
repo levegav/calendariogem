@@ -1,6 +1,6 @@
 import styles from './calendar.module.css'
 import { shortTime } from './eventText'
-import { eventKind, eventOrigin, eventStyle } from './general'
+import { eventKind, eventOrigin, eventStyle, ownerLabel } from './general'
 import type { CalendarEvent } from './types'
 
 /**
@@ -38,7 +38,7 @@ export function EventChip({
       <span className={styles.chipTitle}>{event.title}</span>
       {showCreator && (
         <span className={styles.chipCreator}>
-          {event.outlook ? 'Calendario de' : 'Creado por'}: {event.owner.full_name}
+          {ownerLabel(event)}
         </span>
       )}
     </button>

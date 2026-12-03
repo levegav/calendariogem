@@ -24,14 +24,22 @@ export function eventMark(event: CalendarEvent): string {
 }
 
 /** Atributos que activan los estilos propios (calendario general o Outlook). */
-export function eventKind(event: CalendarEvent): { 'data-general'?: true; 'data-outlook'?: true } {
+export function eventKind(event: CalendarEvent): { 'data-general'?: true; 'data-outlook'?: true; 'data-jira'?: true } {
   if (event.outlook) return { 'data-outlook': true }
+  if (event.jira) return { 'data-jira': true }
   return event.is_general ? { 'data-general': true } : {}
 }
 
 /** "Reunión, calendario general, creado por Ana" (para lectores de pantalla y la ayuda al pasar el mouse). */
 export function eventOrigin(event: CalendarEvent, separator = ', '): string {
   if (event.outlook) return `calendario de Outlook de ${event.owner.full_name}`
+  if (event.jira) return `tarea de Jira de ${event.owner.full_name}`
   const creator = `creado por ${event.owner.full_name}`
   return event.is_general ? `${GENERAL_NAME.toLowerCase()}${separator}${creator}` : creator
+}
+
+/** "Creado por: Ana", "Calendario de: Ana" (Outlook) o "Tarea de Jira de: Ana". */
+export function ownerLabel(event: CalendarEvent): string {
+  const prefix = event.outlook ? 'Calendario de' : event.jira ? 'Tarea de Jira de' : 'Creado por'
+  return `${prefix}: ${event.owner.full_name}`
 }

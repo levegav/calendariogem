@@ -19,6 +19,7 @@ import {
 import { toSpanishMessage } from '../../lib/errors'
 import { useAuth } from '../auth/AuthContext'
 import { listCategories, type Category } from '../categories/api'
+import { fetchTasks } from '../flock/api'
 import { useNotifications } from '../notifications/NotificationsContext'
 import {
   deleteReminder,
@@ -34,6 +35,8 @@ import { CalendarSelector } from './CalendarSelector'
 import { EventDetailsDialog } from './EventDetailsDialog'
 import { applyFilters, countFilters, describeFilters, NO_FILTERS, type CalendarFilters } from './filters'
 import { FiltersMenu } from './FiltersMenu'
+import { JiraDetailsDialog } from './JiraDetailsDialog'
+import { JIRA_CATEGORY, jiraTasksToEvents, searchJiraEvents } from './jira'
 import { isBeforeHistory, oldestVisibleDate, visibleRange } from './layout'
 import { MonthView } from './MonthView'
 import { ReminderFormDialog } from './ReminderFormDialog'
@@ -147,6 +150,8 @@ export function CalendarPage() {
   // Con acceso al calendario general, lo suyo y lo del general se ven siempre juntos
   // (el servidor los incluye) y al guardar se elige dónde publicar.
   const canPublishGeneral = profile?.general_access === true
+  // FLOCK: las tareas de Jira con fecha se ven el día que vencen (solo en el calendario propio).
+  const usesFlock = profile?.flock_access === true
   const me: Person = useMemo(
     () => ({ id: userId, full_name: profile?.full_name ?? '', color: profile?.color ?? '#64748b' }),
     [userId, profile?.full_name, profile?.color],
@@ -162,6 +167,8 @@ export function CalendarPage() {
   const date: DateKey = requestedDate < oldest ? oldest : requestedDate
 
   const [events, setEvents] = useState<CalendarEvent[]>([])
+  /** Tareas de Jira con vencimiento (en vivo, no se guardan). Vacío si falla o no hay conexión. */
+  const [jiraEvents, setJiraEvents] = useState<CalendarEvent[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [people, setPeople] = useState<Person[]>([])
   const [savedVisible, setSavedVisible] = useState<string[]>(() => readVisible(userId))
@@ -195,6 +202,8 @@ export function CalendarPage() {
     return valid.length > 0 ? valid : [userId]
   }, [canViewOthers, savedVisible, people, userId])
   const visibleKey = visibleIds.join(',')
+  // Las tareas son de quien inició sesión: solo cuando su calendario está a la vista.
+  const visibleJira = useMemo(() => (visibleIds.includes(userId) ? jiraEvents : []), [visibleIds, userId, jiraEvents])
 
   function changeVisible(ids: string[]) {
     setSavedVisible(ids)
@@ -254,6 +263,20 @@ export function CalendarPage() {
     }
   }, [userId, visibleKey, range.from, range.to, requestKey])
 
+  // Tareas de Jira: se consultan al abrir el calendario y al recargarlo (no al cambiar de período).
+  useEffect(() => {
+    if (!usesFlock) return
+    let cancelled = false
+    fetchTasks().then(
+      (result) => !cancelled && setJiraEvents(jiraTasksToEvents(result.tasks, me)),
+      // Sin conexión, token vencido o Jira caído: el calendario se muestra igual (el aviso está en Tareas).
+      () => !cancelled && setJiraEvents([]),
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [usesFlock, me, reloadKey])
+
   // Reuniones de Outlook: cuando llegan cambios de un calendario que se está
   // viendo, se recarga sola (sin refrescar la página).
   useEffect(() => {
@@ -289,7 +312,9 @@ export function CalendarPage() {
         setSearch({
           key: searchKey,
           query,
-          results: [...results, ...meetings.slice(0, OUTLOOK_SEARCH_LIMIT)].filter((e) => !isBeforeHistory(e, oldest)),
+          results: [...results, ...meetings.slice(0, OUTLOOK_SEARCH_LIMIT), ...searchJiraEvents(visibleJira, query)].filter(
+            (e) => !isBeforeHistory(e, oldest),
+          ),
           truncated: truncated || meetings.length > OUTLOOK_SEARCH_LIMIT,
         })
         setError(null)
@@ -303,7 +328,7 @@ export function CalendarPage() {
     return () => {
       cancelled = true
     }
-  }, [userId, query, visibleKey, searchKey, oldest])
+  }, [userId, query, visibleKey, searchKey, oldest, visibleJira])
 
   function clearSearch() {
     setSearchText('')
@@ -319,14 +344,23 @@ export function CalendarPage() {
   }
 
   const reload = () => setReloadKey((key) => key + 1)
-  const shownEvents = useMemo(() => applyFilters(events, filters, userId), [events, filters, userId])
+  // Las tareas de Jira del período, junto con recordatorios y reuniones.
+  const periodEvents = useMemo(() => {
+    const due = visibleJira.filter((e) => {
+      const day = toCostaRica(e.start_at).date
+      return day >= range.from && day < range.to
+    })
+    return due.length > 0 ? [...events, ...due] : events
+  }, [events, visibleJira, range.from, range.to])
+  const shownEvents = useMemo(() => applyFilters(periodEvents, filters, userId), [periodEvents, filters, userId])
   const filterCount = countFilters(filters)
-  const hiddenByFilters = events.length - shownEvents.length
+  const hiddenByFilters = periodEvents.length - shownEvents.length
   const searchResults = search ? applyFilters(search.results, filters, userId) : []
   const activeCategories = categories.filter((c) => c.active)
   // "Reunión de Outlook" aparece en los filtros cuando hay reuniones (o está oculta).
   const hasOutlook = events.some((e) => e.outlook) || filters.hiddenCategories.includes(OUTLOOK_CATEGORY.id)
-  const filterCategories = hasOutlook ? [...categories, OUTLOOK_CATEGORY] : categories
+  const hasJira = visibleJira.length > 0 || filters.hiddenCategories.includes(JIRA_CATEGORY.id)
+  const filterCategories = [...categories, ...(hasOutlook ? [OUTLOOK_CATEGORY] : []), ...(hasJira ? [JIRA_CATEGORY] : [])]
   const taggable = people.filter((p) => p.id !== userId)
   const showingOnlyMine = visibleIds.length === 1 && visibleIds[0] === userId
 
@@ -512,7 +546,11 @@ export function CalendarPage() {
         />
       )}
 
-      {dialog?.type === 'details' && !dialog.event.outlook && (
+      {dialog?.type === 'details' && dialog.event.jira && (
+        <JiraDetailsDialog event={dialog.event} onClose={() => setDialog(null)} />
+      )}
+
+      {dialog?.type === 'details' && !dialog.event.outlook && !dialog.event.jira && (
         <EventDetailsDialog
           event={dialog.event}
           currentUserId={userId}
@@ -564,11 +602,11 @@ export function CalendarPage() {
         />
       )}
 
-      {!searchActive && !loading && !error && events.length > 0 && shownEvents.length === 0 && (
+      {!searchActive && !loading && !error && periodEvents.length > 0 && shownEvents.length === 0 && (
         <p className={`muted ${styles.empty}`}>Los filtros ocultan todos los recordatorios de este período.</p>
       )}
 
-      {!searchActive && !loading && events.length === 0 && !error && (
+      {!searchActive && !loading && periodEvents.length === 0 && !error && (
         <p className={`muted ${styles.empty}`}>
           {showingOnlyMine
             ? 'No tiene recordatorios en este período.'
