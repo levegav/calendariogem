@@ -19,7 +19,7 @@
 | 11 | Calendario general compartido entre usuarios con acceso | Terminada (aprobada) |
 | 12 | Reuniones de Outlook (un solo sentido, solo lectura) | Terminada (aprobada) |
 | 13 | Avisos y notificaciones de las reuniones de Outlook | Terminada (aprobada) |
-| 14 | FLOCK: tareas de Jira (solo lectura, en vivo) | Terminada en local, pendiente de publicar y aprobar |
+| 14 | FLOCK: tareas de Jira (solo lectura, en vivo) | Publicada (03/12/2026), pendiente de prueba real y aprobación |
 | 15 | FLOCK: simulación del plan del día (sin escribir en Outlook) | Pendiente (necesita las reglas de la spec) |
 | Posteriores | Recurrencia, exportar a Excel, feriados, sincronización con Google | — |
 
@@ -692,6 +692,7 @@ Pedido: primera fase de FLOCK (priorizar tareas de Jira y, más adelante, planif
 - `npm run check`: 223 pruebas (7 de `jira.ts`, 13 de `tasks.ts`, 7 de la pantalla, 1 de rutas y 1 de Usuarios), lint, tipos y build.
 - Integración (`tests/integration/flock.test.ts`, con la función servida en local): sin FLOCK 403, sin conexión 409, y con un sitio inexistente y un token falso la función llegó a Atlassian, que respondió 404, y guardó el estado "no encontrado". Todas las de integración: 30.
 - Capturas en local con respuesta simulada: lista en claro y oscuro, celular de 390 px (sin desbordes), conexión y token vencido.
+- Publicada el 03/12/2026: migración aplicada en el proyecto real (por el pooler, con el hotspot), función `flock-jira` desplegada (sin sesión responde 401 y desde otro origen 403) y app en Cloudflare.
 - Pendiente: la prueba real con el token de Luis en producción.
 
 ## Lista de verificación de la entrega
