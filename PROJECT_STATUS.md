@@ -738,7 +738,7 @@ Pedido: que FLOCK arme cada día laboral un plan de bloques de trabajo con las t
 - Capturas en local (con reloj simulado a las 7:45 a. m. y dos reuniones de ejemplo): plan en claro y oscuro, bloque cumplido, horario, celular (sin desbordes), semana con bloques y reuniones, detalle del bloque y día en celular oscuro.
 - Publicada el 07/12/2026: migración aplicada en el proyecto real (con el hotspot), `flock-jira` desplegada (sin sesión responde 401) y app en Cloudflare. Falta la prueba real con la cuenta de Luis.
 
-## Ajuste del 07/12/2026: Cumplido / No cumplido (en revisión)
+## Ajuste del 07/12/2026: Cumplido / No cumplido (publicado)
 
 - **Corrección:** al recalcular, un bloque "no cumplido" ya no cuenta como avance de la tarea. Su horario sigue ocupado, pero la tarea vuelve a competir por otro espacio en lo que queda del día. Lo "cumplido" sí cuenta.
 - **Cumplido:** el título del bloque se tacha (en Plan del día y en el calendario).
