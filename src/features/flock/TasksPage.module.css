@@ -150,3 +150,7 @@
     flex: 1 1 100%;
   }
 }
+
+.tabs {
+  align-self: flex-start;
+}

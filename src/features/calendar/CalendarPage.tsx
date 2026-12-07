@@ -20,6 +20,8 @@ import { toSpanishMessage } from '../../lib/errors'
 import { useAuth } from '../auth/AuthContext'
 import { listCategories, type Category } from '../categories/api'
 import { fetchTasks } from '../flock/api'
+import { ensureTodayPlan, listPlanBlocks, setBlockStatus, type PlanBlock } from '../flock/plan'
+import type { JiraTask } from '../flock/tasks'
 import { useNotifications } from '../notifications/NotificationsContext'
 import {
   deleteReminder,
@@ -50,6 +52,8 @@ import {
   subscribeToOutlookChanges,
 } from './outlook'
 import { OutlookDetailsDialog } from './OutlookDetailsDialog'
+import { PLAN_CATEGORY, planBlocksToEvents } from './plan'
+import { PlanBlockDialog } from './PlanBlockDialog'
 import { newReminderValues, valuesFromEvent, type ReminderFormValues } from './reminderForm'
 import { TimeGridView } from './TimeGridView'
 import { isCalendarView, VIEW_LABELS, VIEWS, type CalendarEvent, type CalendarView, type Person } from './types'
@@ -167,8 +171,12 @@ export function CalendarPage() {
   const date: DateKey = requestedDate < oldest ? oldest : requestedDate
 
   const [events, setEvents] = useState<CalendarEvent[]>([])
-  /** Tareas de Jira con vencimiento (en vivo, no se guardan). Vacío si falla o no hay conexión. */
-  const [jiraEvents, setJiraEvents] = useState<CalendarEvent[]>([])
+  /** Tareas de Jira (en vivo, no se guardan). null si falla o no hay conexión. */
+  const [jiraTasks, setJiraTasks] = useState<JiraTask[] | null>(null)
+  /** Bloques del plan del día de FLOCK del período (solo en Día y Semana). */
+  const [planBlocks, setPlanBlocks] = useState<PlanBlock[]>([])
+  /** Sube cuando se crea el plan de hoy, para volver a leer los bloques. */
+  const [planVersion, setPlanVersion] = useState(0)
   const [categories, setCategories] = useState<Category[]>([])
   const [people, setPeople] = useState<Person[]>([])
   const [savedVisible, setSavedVisible] = useState<string[]>(() => readVisible(userId))
@@ -202,8 +210,16 @@ export function CalendarPage() {
     return valid.length > 0 ? valid : [userId]
   }, [canViewOthers, savedVisible, people, userId])
   const visibleKey = visibleIds.join(',')
-  // Las tareas son de quien inició sesión: solo cuando su calendario está a la vista.
-  const visibleJira = useMemo(() => (visibleIds.includes(userId) ? jiraEvents : []), [visibleIds, userId, jiraEvents])
+  // Las tareas y el plan son de quien inició sesión: solo cuando su calendario está a la vista.
+  const showsOwn = visibleIds.includes(userId)
+  const jiraEvents = useMemo(() => jiraTasksToEvents(jiraTasks ?? [], me), [jiraTasks, me])
+  const visibleJira = useMemo(() => (showsOwn ? jiraEvents : []), [showsOwn, jiraEvents])
+  // El plan (bloques con hora) se ve en Día y Semana.
+  const showsPlan = usesFlock && (view === 'dia' || view === 'semana')
+  const visiblePlan = useMemo(
+    () => (showsPlan && showsOwn ? planBlocksToEvents(planBlocks, jiraTasks ?? [], me) : []),
+    [showsPlan, showsOwn, planBlocks, jiraTasks, me],
+  )
 
   function changeVisible(ids: string[]) {
     setSavedVisible(ids)
@@ -264,18 +280,39 @@ export function CalendarPage() {
   }, [userId, visibleKey, range.from, range.to, requestKey])
 
   // Tareas de Jira: se consultan al abrir el calendario y al recargarlo (no al cambiar de período).
+  // La primera vez del día, con ellas se arma y se congela el plan de hoy.
   useEffect(() => {
-    if (!usesFlock) return
+    if (!usesFlock || !userId) return
     let cancelled = false
     fetchTasks().then(
-      (result) => !cancelled && setJiraEvents(jiraTasksToEvents(result.tasks, me)),
+      (result) => {
+        if (cancelled) return
+        setJiraTasks(result.tasks)
+        ensureTodayPlan(result.tasks, userId).then(
+          (created) => created && !cancelled && setPlanVersion((v) => v + 1),
+          () => {}, // sin plan: el calendario se muestra igual
+        )
+      },
       // Sin conexión, token vencido o Jira caído: el calendario se muestra igual (el aviso está en Tareas).
-      () => !cancelled && setJiraEvents([]),
+      () => !cancelled && setJiraTasks(null),
     )
     return () => {
       cancelled = true
     }
-  }, [usesFlock, me, reloadKey])
+  }, [usesFlock, userId, reloadKey])
+
+  // Bloques del plan del período (se guardan solo claves y horas; los títulos vienen de Jira).
+  useEffect(() => {
+    if (!showsPlan) return
+    let cancelled = false
+    listPlanBlocks(range.from, range.to).then(
+      (blocks) => !cancelled && setPlanBlocks(blocks),
+      () => !cancelled && setPlanBlocks([]),
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [showsPlan, range.from, range.to, reloadKey, planVersion])
 
   // Reuniones de Outlook: cuando llegan cambios de un calendario que se está
   // viendo, se recarga sola (sin refrescar la página).
@@ -350,8 +387,8 @@ export function CalendarPage() {
       const day = toCostaRica(e.start_at).date
       return day >= range.from && day < range.to
     })
-    return due.length > 0 ? [...events, ...due] : events
-  }, [events, visibleJira, range.from, range.to])
+    return due.length > 0 || visiblePlan.length > 0 ? [...events, ...due, ...visiblePlan] : events
+  }, [events, visibleJira, visiblePlan, range.from, range.to])
   const shownEvents = useMemo(() => applyFilters(periodEvents, filters, userId), [periodEvents, filters, userId])
   const filterCount = countFilters(filters)
   const hiddenByFilters = periodEvents.length - shownEvents.length
@@ -360,7 +397,13 @@ export function CalendarPage() {
   // "Reunión de Outlook" aparece en los filtros cuando hay reuniones (o está oculta).
   const hasOutlook = events.some((e) => e.outlook) || filters.hiddenCategories.includes(OUTLOOK_CATEGORY.id)
   const hasJira = visibleJira.length > 0 || filters.hiddenCategories.includes(JIRA_CATEGORY.id)
-  const filterCategories = [...categories, ...(hasOutlook ? [OUTLOOK_CATEGORY] : []), ...(hasJira ? [JIRA_CATEGORY] : [])]
+  const hasPlan = visiblePlan.length > 0 || filters.hiddenCategories.includes(PLAN_CATEGORY.id)
+  const filterCategories = [
+    ...categories,
+    ...(hasOutlook ? [OUTLOOK_CATEGORY] : []),
+    ...(hasJira ? [JIRA_CATEGORY] : []),
+    ...(hasPlan ? [PLAN_CATEGORY] : []),
+  ]
   const taggable = people.filter((p) => p.id !== userId)
   const showingOnlyMine = visibleIds.length === 1 && visibleIds[0] === userId
 
@@ -550,7 +593,21 @@ export function CalendarPage() {
         <JiraDetailsDialog event={dialog.event} onClose={() => setDialog(null)} />
       )}
 
-      {dialog?.type === 'details' && !dialog.event.outlook && !dialog.event.jira && (
+      {dialog?.type === 'details' && dialog.event.plan && (
+        <PlanBlockDialog
+          event={dialog.event}
+          onClose={() => setDialog(null)}
+          onMark={async (status) => {
+            const block = dialog.event.plan!.block
+            await setBlockStatus(block.id, status)
+            const updated = { ...block, status }
+            setPlanBlocks((prev) => prev.map((b) => (b.id === block.id ? updated : b)))
+            setDialog({ type: 'details', event: { ...dialog.event, plan: { ...dialog.event.plan!, block: updated } } })
+          }}
+        />
+      )}
+
+      {dialog?.type === 'details' && !dialog.event.outlook && !dialog.event.jira && !dialog.event.plan && (
         <EventDetailsDialog
           event={dialog.event}
           currentUserId={userId}

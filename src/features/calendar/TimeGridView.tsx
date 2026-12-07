@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
-import { formatTime, toCostaRica, WEEKDAY_SHORT, weekday, type DateKey } from '../../lib/dates'
+import { useNowMinutes } from '../../lib/useNowMinutes'
+import { formatTime, WEEKDAY_SHORT, weekday, type DateKey } from '../../lib/dates'
 import styles from './calendar.module.css'
 import { EventChip } from './EventChip'
 import { shortTime } from './eventText'
@@ -14,15 +15,6 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h)
 const SLOT_MINUTES = 30
 /** Hora visible al abrir la vista. */
 const SCROLL_TO_HOUR = 7
-
-function useNowMinutes(): { date: DateKey; minutes: number } {
-  const [now, setNow] = useState(() => toCostaRica(new Date()))
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(toCostaRica(new Date())), 60_000)
-    return () => window.clearInterval(timer)
-  }, [])
-  return now
-}
 
 /** Vista por horas de uno (Día) o siete días (Semana). */
 export function TimeGridView({
@@ -171,6 +163,7 @@ export function TimeGridView({
                         {event.is_general && <span className="general-tag">General</span>}
                         {event.outlook && <span className="outlook-tag">Outlook</span>}
                         {event.jira && <span className="jira-tag">Jira</span>}
+                        {event.plan && <span className="plan-tag">Plan</span>}
                       </span>
                     )}
                     {single && height >= 56 && (

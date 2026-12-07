@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeAuth, fakeProfile, renderWithAuth } from '../../test/fakeAuth'
 import { listCategories } from '../categories/api'
 import { fetchTasks, type TasksResult } from '../flock/api'
+import { ensureTodayPlan, listPlanBlocks, setBlockStatus, type PlanBlock } from '../flock/plan'
 import { deleteReminder, leaveReminder, listCalendarReminders, listPeople, saveReminder, searchReminders, setMyAlerts } from './api'
 import { CalendarPage } from './CalendarPage'
 import {
@@ -28,6 +29,11 @@ vi.mock('../categories/api', () => ({ listCategories: vi.fn() }))
 vi.mock('../flock/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../flock/api')>()),
   fetchTasks: vi.fn(),
+}))
+vi.mock('../flock/plan', () => ({
+  ensureTodayPlan: vi.fn(),
+  listPlanBlocks: vi.fn(),
+  setBlockStatus: vi.fn(),
 }))
 vi.mock('./outlook', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./outlook')>()),
@@ -71,6 +77,21 @@ const jiraResult: TasksResult = {
   fetchedAt: '2026-11-16T16:20:00Z',
 }
 
+/** Plan del día de hoy (FLOCK): un bloque de una tarea abierta y otro de una que ya no viene de Jira. */
+const planBlock = (id: number, key: string, start: string): PlanBlock => ({
+  id,
+  plan_date: '2026-11-16',
+  task_key: key,
+  start_at: start,
+  minutes: 60,
+  score: 40,
+  status: 'planeado',
+})
+const planBlocks = [
+  planBlock(7, 'IP-2', '2026-11-16T13:00:00-06:00'),
+  planBlock(8, 'IP-9', '2026-11-16T14:00:00-06:00'),
+]
+
 function renderAt(path: string) {
   return renderWithAuth(routes, path, fakeAuth({ status: 'signedIn', profile: me }))
 }
@@ -93,6 +114,9 @@ beforeEach(() => {
   vi.mocked(listOutlookEvents).mockResolvedValue([])
   vi.mocked(searchOutlookEvents).mockResolvedValue([])
   vi.mocked(fetchTasks).mockReset().mockResolvedValue(jiraResult)
+  vi.mocked(ensureTodayPlan).mockReset().mockResolvedValue(false)
+  vi.mocked(listPlanBlocks).mockReset().mockResolvedValue(planBlocks)
+  vi.mocked(setBlockStatus).mockReset().mockResolvedValue(undefined)
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 
@@ -684,6 +708,60 @@ describe('CalendarPage', () => {
       await screen.findByRole('button', { name: /IP-2/ })
       fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar recordatorios' }), { target: { value: 'test proyecto' } })
       expect(await screen.findByRole('button', { name: /IP-2 · Test proyecto/ })).toBeInTheDocument()
+    })
+  })
+
+  describe('plan del día (FLOCK)', () => {
+    function renderFlock(path: string) {
+      return renderWithAuth(routes, path, fakeAuth({ status: 'signedIn', profile: { ...me, flock_access: true } }))
+    }
+
+    it('arma el plan de hoy con las tareas y muestra sus bloques en Día', async () => {
+      renderFlock('/?vista=dia&fecha=2026-11-16')
+      const block = await screen.findByRole('button', { name: /IP-2 · Test proyecto, .*Plan FLOCK/ })
+      expect(block).toHaveAttribute('data-plan', 'planeado')
+      expect(screen.getByRole('button', { name: /^IP-9, .*Plan FLOCK/ })).toBeInTheDocument()
+      expect(ensureTodayPlan).toHaveBeenCalledWith(jiraResult.tasks, 'yo')
+      expect(listPlanBlocks).toHaveBeenCalledWith('2026-11-16', '2026-11-17')
+    })
+
+    it('al crear el plan de hoy vuelve a leer los bloques', async () => {
+      vi.mocked(ensureTodayPlan).mockResolvedValue(true)
+      renderFlock('/?vista=semana&fecha=2026-11-16')
+      await screen.findByRole('button', { name: /IP-2 · Test proyecto, .*Plan FLOCK/ })
+      await vi.waitFor(() => expect(listPlanBlocks).toHaveBeenCalledTimes(2))
+      expect(listPlanBlocks).toHaveBeenCalledWith('2026-11-16', '2026-11-23')
+    })
+
+    it('en Mes no se muestran los bloques', async () => {
+      renderFlock('/?vista=mes&fecha=2026-11-16')
+      await screen.findByRole('button', { name: /IP-2 · Test proyecto, Todo el día/ })
+      expect(screen.queryByRole('button', { name: /Plan FLOCK/ })).not.toBeInTheDocument()
+      expect(listPlanBlocks).not.toHaveBeenCalled()
+    })
+
+    it('el detalle permite marcar el bloque como cumplido', async () => {
+      renderFlock('/?vista=dia&fecha=2026-11-16')
+      await userEvent.click(await screen.findByRole('button', { name: /IP-2 · Test proyecto, .*Plan FLOCK/ }))
+      const dialog = screen.getByRole('dialog', { name: 'Test proyecto' })
+      expect(within(dialog).getByText('1:00 p. m. a 2:00 p. m.', { exact: false })).toBeInTheDocument()
+      expect(within(dialog).getByText(/este bloque no está en Outlook/)).toBeInTheDocument()
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cumplido' }))
+      expect(setBlockStatus).toHaveBeenCalledWith(7, 'cumplido')
+      expect(within(dialog).getByRole('button', { name: 'Cumplido' })).toHaveAttribute('aria-pressed', 'true')
+      await userEvent.keyboard('{Escape}')
+      expect(screen.getByRole('button', { name: /IP-2 · Test proyecto, .*Plan FLOCK/ })).toHaveAttribute(
+        'data-plan',
+        'cumplido',
+      )
+    })
+
+    it('se ocultan con el filtro "Plan FLOCK"', async () => {
+      renderFlock('/?vista=dia&fecha=2026-11-16')
+      await screen.findByRole('button', { name: /IP-2 · Test proyecto, .*Plan FLOCK/ })
+      await userEvent.click(screen.getByRole('button', { name: /^Filtros/ }))
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Plan FLOCK' }))
+      expect(screen.queryByRole('button', { name: /Plan FLOCK/ })).not.toBeInTheDocument()
     })
   })
 })

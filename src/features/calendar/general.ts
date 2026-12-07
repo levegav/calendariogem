@@ -24,9 +24,15 @@ export function eventMark(event: CalendarEvent): string {
 }
 
 /** Atributos que activan los estilos propios (calendario general o Outlook). */
-export function eventKind(event: CalendarEvent): { 'data-general'?: true; 'data-outlook'?: true; 'data-jira'?: true } {
+export function eventKind(event: CalendarEvent): {
+  'data-general'?: true
+  'data-outlook'?: true
+  'data-jira'?: true
+  'data-plan'?: string
+} {
   if (event.outlook) return { 'data-outlook': true }
   if (event.jira) return { 'data-jira': true }
+  if (event.plan) return { 'data-plan': event.plan.block.status }
   return event.is_general ? { 'data-general': true } : {}
 }
 
@@ -34,12 +40,19 @@ export function eventKind(event: CalendarEvent): { 'data-general'?: true; 'data-
 export function eventOrigin(event: CalendarEvent, separator = ', '): string {
   if (event.outlook) return `calendario de Outlook de ${event.owner.full_name}`
   if (event.jira) return `tarea de Jira de ${event.owner.full_name}`
+  if (event.plan) return `plan de FLOCK de ${event.owner.full_name} (simulación)`
   const creator = `creado por ${event.owner.full_name}`
   return event.is_general ? `${GENERAL_NAME.toLowerCase()}${separator}${creator}` : creator
 }
 
 /** "Creado por: Ana", "Calendario de: Ana" (Outlook) o "Tarea de Jira de: Ana". */
 export function ownerLabel(event: CalendarEvent): string {
-  const prefix = event.outlook ? 'Calendario de' : event.jira ? 'Tarea de Jira de' : 'Creado por'
+  const prefix = event.outlook
+    ? 'Calendario de'
+    : event.jira
+      ? 'Tarea de Jira de'
+      : event.plan
+        ? 'Plan de FLOCK de'
+        : 'Creado por'
   return `${prefix}: ${event.owner.full_name}`
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { basicAuth, describeHttpError, parseSearchPage, priorityRank, searchBody, toTask } from './jira'
+import { basicAuth, describeHttpError, FIELDS, parseSearchPage, priorityRank, searchBody, toTask } from './jira'
 
 const SITE = 'https://gem.atlassian.net'
 
@@ -17,6 +17,8 @@ const PAGE = {
         project: { key: 'LEG', name: 'Legal' },
         issuetype: { name: 'Tarea' },
         updated: '2026-12-02T10:15:00.000-0600',
+        timeestimate: 5400,
+        timeoriginalestimate: 14400,
       },
     },
     {
@@ -49,13 +51,24 @@ describe('flock-jira: conversión de tareas', () => {
       issueType: 'Tarea',
       dueDate: '2026-12-05',
       updated: '2026-12-02T10:15:00.000-0600',
+      estimateMinutes: 90,
     })
+  })
+
+  it('toma lo que falta, si no la estimación original, y 0 como sin estimación', () => {
+    const issue = (fields: Record<string, unknown>) => toTask({ key: 'LEG-1', fields }, SITE)?.estimateMinutes
+    expect(issue({ timeestimate: 1800, timeoriginalestimate: 7200 })).toBe(30)
+    expect(issue({ timeoriginalestimate: 7200 })).toBe(120)
+    expect(issue({ timeestimate: 0, timeoriginalestimate: 7200 })).toBeNull()
+    expect(issue({})).toBeNull()
   })
 
   it('tolera campos vacíos y descarta claves raras', () => {
     const page = parseSearchPage(PAGE, SITE)
     expect(page.tasks.map((t) => t.key)).toEqual(['LEG-42', 'LEG-43'])
-    expect(page.tasks[1]).toMatchObject({ priority: null, dueDate: null, updated: null, status: { category: 'new' } })
+    expect(page.tasks[1]).toMatchObject({
+      priority: null, dueDate: null, updated: null, estimateMinutes: null, status: { category: 'new' },
+    })
     expect(page.nextPageToken).toBe('abc123')
   })
 
@@ -79,6 +92,9 @@ describe('flock-jira: consulta', () => {
     expect(searchBody()).toMatchObject({ jql: expect.stringContaining('assignee = currentUser()'), maxResults: 100 })
     expect(searchBody()).not.toHaveProperty('nextPageToken')
     expect(searchBody('abc')).toMatchObject({ nextPageToken: 'abc' })
+    expect(FIELDS).toEqual(expect.arrayContaining(['timeestimate', 'timeoriginalestimate']))
+    // Nada de descripciones ni comentarios: solo lo necesario para priorizar.
+    expect(FIELDS).not.toEqual(expect.arrayContaining(['description']))
   })
 
   it('arma la autenticación básica con caracteres no ASCII', () => {

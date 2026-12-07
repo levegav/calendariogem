@@ -1,3 +1,4 @@
+import type { PlanBlock } from '../flock/plan'
 import type { JiraTask } from '../flock/tasks'
 
 export type CalendarView = 'dia' | 'semana' | 'mes' | 'ano'
@@ -44,6 +45,8 @@ export interface CalendarEvent {
   outlook?: OutlookInfo
   /** Solo en las tareas de Jira (FLOCK): se ven el día que vencen, de solo lectura y sin guardarse. */
   jira?: JiraTask
+  /** Solo en los bloques del plan del día de FLOCK (simulación; no está en Outlook). */
+  plan?: { block: PlanBlock; task: JiraTask | null }
 }
 
 export interface OutlookAttendee {

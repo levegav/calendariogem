@@ -1,0 +1,244 @@
+/* Plan del día de FLOCK (fase 15). Estilo Bento: mosaicos sueltos y redondeados. */
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.header h2 {
+  margin: 0;
+}
+
+.header p {
+  margin: var(--space-1) 0 0;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.stat {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3) var(--space-4);
+}
+
+.stat strong {
+  font-size: var(--text-xl);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.stat span {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.stat[data-tone='plan'] strong {
+  color: var(--jira);
+}
+
+/* Bloques del plan: franja violeta rayada (simulación). */
+.blocks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.block {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3) var(--space-4);
+}
+
+.block::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--jira) 0 6px,
+    color-mix(in srgb, var(--jira) 35%, transparent) 6px 12px
+  );
+}
+
+.block[data-current='true'] {
+  box-shadow: 0 0 0 2px var(--jira);
+}
+
+.block[data-status='cumplido'] {
+  opacity: 0.7;
+}
+
+.block[data-status='no_cumplido'] .title {
+  text-decoration: line-through;
+  color: var(--color-muted);
+}
+
+.time {
+  display: grid;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.time strong {
+  font-size: var(--text-lg);
+  white-space: nowrap;
+}
+
+.time span {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.body {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.key {
+  color: var(--jira);
+  font-family: ui-monospace, Consolas, monospace;
+  font-weight: 700;
+}
+
+.title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--color-text);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1.3;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+a.title:hover {
+  text-decoration: underline;
+}
+
+.title svg {
+  flex-shrink: 0;
+  color: var(--color-muted);
+}
+
+.why {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.marks [aria-pressed='true'] {
+  border-color: var(--jira);
+  background: color-mix(in srgb, var(--jira) 14%, var(--color-surface));
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.pending {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.pending li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.pendingTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Formulario del horario */
+.row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.daysField {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.daysField legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-weight: 500;
+  font-size: var(--text-sm);
+}
+
+.days {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 700px) {
+  .summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .block {
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .time strong {
+    font-size: var(--text-base, 1rem);
+  }
+
+  .marks {
+    grid-column: 1 / -1;
+  }
+
+  .marks button {
+    flex: 1;
+  }
+}
+
+@media (max-width: 600px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

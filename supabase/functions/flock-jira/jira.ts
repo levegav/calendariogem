@@ -6,7 +6,9 @@ export const SITE_PATTERN = /^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.atlassian\.net$
 /** Tareas asignadas a quien es dueño del token, que no estén terminadas. */
 export const DEFAULT_JQL = 'assignee = currentUser() AND statusCategory != Done ORDER BY duedate ASC, priority DESC'
 
-export const FIELDS = ['summary', 'status', 'priority', 'duedate', 'project', 'issuetype', 'updated']
+export const FIELDS = [
+  'summary', 'status', 'priority', 'duedate', 'project', 'issuetype', 'updated', 'timeestimate', 'timeoriginalestimate',
+]
 
 export const PAGE_SIZE = 100
 export const MAX_PAGES = 3
@@ -25,6 +27,8 @@ export interface JiraTask {
   /** AAAA-MM-DD o null. */
   dueDate: string | null
   updated: string | null
+  /** Tiempo que falta según Jira (o la estimación original), en minutos; null si no tiene. */
+  estimateMinutes: number | null
 }
 
 export type ConnectionStatus = 'ok' | 'token_invalido' | 'sin_permiso' | 'no_encontrado' | 'error'
@@ -67,6 +71,11 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
 }
 
+/** Segundos de Jira a minutos (redondeados); null si no hay estimación. */
+function minutesOf(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.max(1, Math.round(value / 60)) : null
+}
+
 function category(value: unknown): StatusCategory {
   return value === 'new' || value === 'done' ? value : 'indeterminate'
 }
@@ -92,6 +101,10 @@ export function toTask(issue: unknown, site: string): JiraTask | null {
     issueType: text(record(fields.issuetype).name),
     dueDate: /^\d{4}-\d{2}-\d{2}$/.test(dueDate) ? dueDate : null,
     updated: text(fields.updated) || null,
+    // Manda lo que falta. Si Jira no lo tiene, la estimación original. Si lo que
+    // falta es 0 (se agotó, pero sigue abierta), queda sin estimación.
+    estimateMinutes:
+      typeof fields.timeestimate === 'number' ? minutesOf(fields.timeestimate) : minutesOf(fields.timeoriginalestimate),
   }
 }
 

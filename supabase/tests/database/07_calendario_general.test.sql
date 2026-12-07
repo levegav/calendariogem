@@ -87,40 +87,40 @@ select throws_ok(
 -- ---------------------------------------------------------------------------
 select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', true);
 select throws_ok(
-  $$select public.save_reminder(null, 'Intento', null, '2026-12-01 10:00-06', null, false,
+  $$select public.save_reminder(null, 'Intento', null, '2036-12-01 10:00-06', null, false,
       current_setting('test.reunion')::bigint, null, null, '{}'::uuid[], null, true)$$,
   '42501', 'No tiene acceso al calendario general.', 'Sin acceso no se publica en el general'
 );
 select throws_ok(
   $$insert into public.reminders (title, start_at, category_id, is_general)
-    values ('Directo', '2026-12-01 10:00-06', current_setting('test.reunion')::bigint, true)$$,
+    values ('Directo', '2036-12-01 10:00-06', current_setting('test.reunion')::bigint, true)$$,
   '42501', 'No tiene acceso al calendario general.', 'Tampoco con un insert directo'
 );
-select set_config('test.ana', public.save_reminder(null, 'Personal de Ana', null, '2026-12-01 10:00-06', null, false,
+select set_config('test.ana', public.save_reminder(null, 'Personal de Ana', null, '2036-12-01 10:00-06', null, false,
   current_setting('test.reunion')::bigint, null, null, '{}'::uuid[])::text, true);
 select is((select is_general from public.reminders where id = current_setting('test.ana')::bigint), false,
   'Por defecto, un recordatorio es personal');
 
 select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', true);
 select throws_ok(
-  $$select public.save_reminder(null, 'Con etiquetados', null, '2026-12-02 09:00-06', null, false,
+  $$select public.save_reminder(null, 'Con etiquetados', null, '2036-12-02 09:00-06', null, false,
       current_setting('test.reunion')::bigint, null, null,
       array['33333333-3333-3333-3333-333333333333']::uuid[], null, true)$$,
   'P0001', 'En el calendario general no se etiqueta a personas.', 'En el general no se etiqueta a nadie'
 );
 select throws_ok(
-  $$select public.save_reminder(null, 'Cumpleaños', null, '2026-12-02 09:00-06', null, false,
+  $$select public.save_reminder(null, 'Cumpleaños', null, '2036-12-02 09:00-06', null, false,
       current_setting('test.personal')::bigint, null, null, '{}'::uuid[], null, true)$$,
   'P0001', 'La categoría «Personal» es solo para calendarios personales: elija otra para el calendario general.',
   'En el general no se usa la categoría Personal'
 );
 
 -- Luis publica dos en el general y deja uno personal con Ana etiquetada.
-select set_config('test.g1', public.save_reminder(null, 'Comité', null, '2026-12-02 09:00-06', null, false,
+select set_config('test.g1', public.save_reminder(null, 'Comité', null, '2036-12-02 09:00-06', null, false,
   current_setting('test.reunion')::bigint, null, null, '{}'::uuid[], null, true)::text, true);
-select set_config('test.g2', public.save_reminder(null, 'Cierre de mes', null, '2026-12-03 09:00-06', null, false,
+select set_config('test.g2', public.save_reminder(null, 'Cierre de mes', null, '2036-12-03 09:00-06', null, false,
   current_setting('test.reunion')::bigint, null, null, '{}'::uuid[], null, true)::text, true);
-select set_config('test.p', public.save_reminder(null, 'Personal de Luis', null, '2026-12-04 09:00-06', null, false,
+select set_config('test.p', public.save_reminder(null, 'Personal de Luis', null, '2036-12-04 09:00-06', null, false,
   current_setting('test.personal')::bigint, null, null, array['55555555-5555-5555-5555-555555555555']::uuid[], null, false)::text, true);
 set constraints all immediate;
 
@@ -132,13 +132,13 @@ select throws_ok(
   'P0001', 'En el calendario general no se etiqueta a personas.', 'Tampoco se etiqueta después, directamente'
 );
 select throws_ok(
-  $$select public.save_reminder(current_setting('test.g1')::bigint, 'Comité', null, '2026-12-02 09:00-06', null, false,
+  $$select public.save_reminder(current_setting('test.g1')::bigint, 'Comité', null, '2036-12-02 09:00-06', null, false,
       current_setting('test.personal')::bigint, null, null, '{}'::uuid[])$$,
   'P0001', 'La categoría «Personal» es solo para calendarios personales: elija otra para el calendario general.',
   'Ni se le cambia a una categoría personal'
 );
 select throws_ok(
-  $$select public.save_reminder(current_setting('test.p')::bigint, 'Personal de Luis', null, '2026-12-04 09:00-06', null, false,
+  $$select public.save_reminder(current_setting('test.p')::bigint, 'Personal de Luis', null, '2036-12-04 09:00-06', null, false,
       current_setting('test.reunion')::bigint, null, null, array['55555555-5555-5555-5555-555555555555']::uuid[], null, true)$$,
   'P0001', 'En el calendario general no se etiqueta a personas. Quite a los etiquetados antes de publicarlo.',
   'No se pasa al general si conserva etiquetados'
@@ -155,7 +155,7 @@ select is(
 );
 select is(
   (select array_agg(id order by id) from public.calendar_reminders(
-     array['66666666-6666-6666-6666-666666666666']::uuid[], '2026-12-01 00:00-06', '2027-01-01 00:00-06')),
+     array['66666666-6666-6666-6666-666666666666']::uuid[], '2036-12-01 00:00-06', '2037-01-01 00:00-06')),
   array[current_setting('test.g1')::bigint, current_setting('test.g2')::bigint],
   'El general aparece en su calendario junto con lo suyo'
 );
@@ -186,7 +186,7 @@ select is(
 -- ---------------------------------------------------------------------------
 select set_config('request.jwt.claims', '{"sub":"66666666-6666-6666-6666-666666666666","role":"authenticated"}', true);
 select throws_ok(
-  $$select public.save_reminder(current_setting('test.g2')::bigint, 'Cambiado', null, '2026-12-03 09:00-06', null, false,
+  $$select public.save_reminder(current_setting('test.g2')::bigint, 'Cambiado', null, '2036-12-03 09:00-06', null, false,
       current_setting('test.reunion')::bigint, null, null, '{}'::uuid[])$$,
   '42501', 'Solo el creador puede modificar este recordatorio.', 'Otro con acceso no modifica lo del general'
 );
@@ -219,7 +219,7 @@ select is(
 -- Luis cambia la hora del cierre y lo pasa a personal; el personal lo pasa al general quitando a Ana.
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', true);
-select public.save_reminder(current_setting('test.g2')::bigint, 'Cierre de mes', null, '2026-12-03 15:00-06', null, false,
+select public.save_reminder(current_setting('test.g2')::bigint, 'Cierre de mes', null, '2036-12-03 15:00-06', null, false,
   current_setting('test.reunion')::bigint, null, null, '{}'::uuid[]);
 reset role;
 select is(
@@ -235,10 +235,10 @@ select is(
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', true);
-select public.save_reminder(current_setting('test.g2')::bigint, 'Cierre de mes', null, '2026-12-03 15:00-06', null, false,
+select public.save_reminder(current_setting('test.g2')::bigint, 'Cierre de mes', null, '2036-12-03 15:00-06', null, false,
   current_setting('test.reunion')::bigint, null, null, '{}'::uuid[], null, false);
 select lives_ok(
-  $$select public.save_reminder(current_setting('test.p')::bigint, 'Personal de Luis', null, '2026-12-04 09:00-06', null, false,
+  $$select public.save_reminder(current_setting('test.p')::bigint, 'Personal de Luis', null, '2036-12-04 09:00-06', null, false,
       current_setting('test.reunion')::bigint, null, null, '{}'::uuid[], null, true)$$,
   'Se pasa al general en un solo guardado si se quitan los etiquetados'
 );
@@ -302,12 +302,12 @@ select public.admin_update_user('22222222-2222-2222-2222-222222222222', 'test.lu
 
 select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', true);
 select lives_ok(
-  $$select public.save_reminder(current_setting('test.g1')::bigint, 'Comité mensual', null, '2026-12-02 09:00-06', null, false,
+  $$select public.save_reminder(current_setting('test.g1')::bigint, 'Comité mensual', null, '2036-12-02 09:00-06', null, false,
       current_setting('test.reunion')::bigint, null, null, '{}'::uuid[])$$,
   'Sin acceso, sigue modificando lo que publicó'
 );
 select throws_ok(
-  $$select public.save_reminder(current_setting('test.g2')::bigint, 'Cierre de mes', null, '2026-12-03 15:00-06', null, false,
+  $$select public.save_reminder(current_setting('test.g2')::bigint, 'Cierre de mes', null, '2036-12-03 15:00-06', null, false,
       current_setting('test.reunion')::bigint, null, null, '{}'::uuid[], null, true)$$,
   '42501', 'No tiene acceso al calendario general.', 'Pero no publica nada nuevo en el general'
 );

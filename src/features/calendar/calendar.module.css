@@ -1370,3 +1370,41 @@ button.dayHeader:hover .dayHeaderNumber[data-today='true'] {
   margin: 0 0 0.5rem;
   font-size: 0.875rem;
 }
+
+/* =============================================================================
+   Plan del día de FLOCK (fase 15): bloques simulados (no están en Outlook).
+   Violeta tenue con rayas diagonales; cumplido se atenúa, no cumplido se tacha.
+   ========================================================================== */
+.block[data-plan] {
+  border: 1px solid color-mix(in srgb, var(--jira) 40%, transparent);
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--jira) 13%, var(--color-surface)) 0 7px,
+    color-mix(in srgb, var(--jira) 5%, var(--color-surface)) 7px 14px
+  );
+}
+
+.block[data-plan]:hover {
+  background: color-mix(in srgb, var(--jira) 18%, var(--color-surface));
+}
+
+.block[data-plan] .chipDot {
+  border-radius: 2px;
+}
+
+.block[data-plan='cumplido'] {
+  opacity: 0.6;
+}
+
+.block[data-plan='no_cumplido'] .blockTitle {
+  text-decoration: line-through;
+}
+
+.blockTime :global(.plan-tag) {
+  font-size: 0.64rem;
+  line-height: 1.35;
+}
+
+.result[data-plan] {
+  border-style: dashed;
+}

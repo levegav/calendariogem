@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { Icon } from '../../components/Icon'
 import { todayKey } from '../../lib/dates'
 import { toSpanishMessage } from '../../lib/errors'
+import { useAuth } from '../auth/AuthContext'
 import { fetchTasks, getJiraConnection, TasksError, type JiraConnection, type TasksResult } from './api'
+import { DayPlanPanel } from './DayPlanPanel'
 import { JiraConnectionForm } from './JiraConnectionForm'
 import {
   dueLabel,
@@ -24,7 +27,13 @@ const TIME = new Intl.DateTimeFormat('es-CR', { hour: 'numeric', minute: '2-digi
 /** Códigos en los que hay que revisar la conexión (token, sitio o permisos). */
 const CONNECTION_CODES = ['token_invalido', 'no_encontrado', 'sin_permiso', 'sin_conexion']
 
+type Tab = 'tareas' | 'plan'
+
 export function TasksPage() {
+  const { state } = useAuth()
+  const userId = state.status === 'signedIn' ? state.profile.id : ''
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = params.get('vista') === 'plan' ? 'plan' : 'tareas'
   // undefined = cargando; null = todavía no se conectó.
   const [connection, setConnection] = useState<JiraConnection | null | undefined>(undefined)
   const [connectionError, setConnectionError] = useState<string | null>(null)
@@ -174,7 +183,29 @@ export function TasksPage() {
         </div>
       )}
 
-      {result && (
+      <fieldset className={`segmented ${styles.tabs}`}>
+        <legend className="sr-only">Vista</legend>
+        {(
+          [
+            ['tareas', 'Tareas'],
+            ['plan', 'Plan del día'],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={value} className={tab === value ? 'is-selected' : undefined}>
+            <input
+              type="radio"
+              name="vista-tareas"
+              checked={tab === value}
+              onChange={() => setParams(value === 'plan' ? { vista: 'plan' } : {})}
+            />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+
+      {tab === 'plan' && (result || !loading) && userId && <DayPlanPanel tasks={result?.tasks ?? null} userId={userId} />}
+
+      {tab === 'tareas' && result && (
         <>
           <div className={styles.summary} aria-label="Resumen">
             <div className={`card ${styles.stat}`}>
@@ -252,7 +283,8 @@ export function TasksPage() {
       {!result && loading && <p className="page-loading">Consultando Jira…</p>}
 
       <p className={`muted ${styles.note}`}>
-        Solo lectura: FLOCK no cambia nada en Jira, y las tareas no se guardan en el Calendario GEM.
+        Solo lectura: FLOCK no cambia nada en Jira ni en Outlook. Las tareas no se guardan en el Calendario GEM; del plan
+        del día solo se guardan las claves (por ejemplo, LIT-88), las horas y si se cumplió.
       </p>
     </section>
   )

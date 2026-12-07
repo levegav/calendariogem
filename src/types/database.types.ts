@@ -57,6 +57,66 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"flock_plan_blocks": {
+                  Row: {
+                    "created_at": string,"id": number,"minutes": number,"plan_date": string,"score": number,"start_at": string,"status": string,"task_key": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: never,"minutes": number,"plan_date": string,"score": number,"start_at": string,"status"?: string,"task_key": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: never,"minutes"?: number,"plan_date"?: string,"score"?: number,"start_at"?: string,"status"?: string,"task_key"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "flock_plan_blocks_user_id_plan_date_fkey"
+      columns: ["user_id","plan_date"]
+isOneToOne: false
+      referencedRelation: "flock_plan_days"
+      referencedColumns: ["user_id","plan_date"]
+    }
+                  ]
+                },"flock_plan_days": {
+                  Row: {
+                    "created_at": string,"plan_date": string,"recalculated_at": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"plan_date": string,"recalculated_at"?: string | null,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"plan_date"?: string,"recalculated_at"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "flock_plan_days_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"flock_settings": {
+                  Row: {
+                    "block_minutes": number,"lunch_end": number | null,"lunch_start": number | null,"reserve_pct": number,"updated_at": string,"user_id": string,"work_end": number,"work_start": number,"workdays": (number)[]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "block_minutes"?: number,"lunch_end"?: number | null,"lunch_start"?: number | null,"reserve_pct"?: number,"updated_at"?: string,"user_id"?: string,"work_end"?: number,"work_start"?: number,"workdays"?: (number)[]
+                  }
+                  Update: {
+                    "block_minutes"?: number,"lunch_end"?: number | null,"lunch_start"?: number | null,"reserve_pct"?: number,"updated_at"?: string,"user_id"?: string,"work_end"?: number,"work_start"?: number,"workdays"?: (number)[]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "flock_settings_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"notifications": {
                   Row: {
                     "actor_id": string | null,"created_at": string,"data": NonNullable<Json>,"id": number,"kind": string,"read_at": string | null,"reminder_id": number | null,"reminder_title": string,"user_id": string
@@ -399,6 +459,12 @@ isOneToOne: false
                            },
 "flock_save_jira":
 { Args: { "p_email": string,"p_site": string,"p_token": string }; Returns: undefined
+                           },
+"flock_save_plan":
+{ Args: { "p_blocks": Json,"p_date": string,"p_replace_from"?: string }; Returns: boolean
+                           },
+"flock_user_has_access":
+{ Args: { "p_user_id": string }; Returns: boolean
                            },
 "outlook_agent_checkin":
 { Args: { "p_host": string,"p_version": string }; Returns: undefined

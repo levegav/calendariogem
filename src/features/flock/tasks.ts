@@ -13,6 +13,8 @@ export interface JiraTask {
   /** AAAA-MM-DD o null. */
   dueDate: string | null
   updated: string | null
+  /** Tiempo que falta según Jira, en minutos (null o ausente = sin estimación). */
+  estimateMinutes?: number | null
 }
 
 export type SortMode = 'vencimiento' | 'prioridad' | 'actualizada'

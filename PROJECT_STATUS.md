@@ -20,7 +20,7 @@
 | 12 | Reuniones de Outlook (un solo sentido, solo lectura) | Terminada (aprobada) |
 | 13 | Avisos y notificaciones de las reuniones de Outlook | Terminada (aprobada) |
 | 14 | FLOCK: tareas de Jira (solo lectura, en vivo) | Terminada (aprobada) |
-| 15 | FLOCK: simulación del plan del día (sin escribir en Outlook) | Pendiente (necesita las reglas de la spec) |
+| 15 | FLOCK: simulación del plan del día (sin escribir en Outlook) | Terminada en local (en revisión) |
 | Posteriores | Recurrencia, exportar a Excel, feriados, sincronización con Google | — |
 
 Regla: no se empieza una fase sin la autorización explícita del usuario.
@@ -705,6 +705,38 @@ Pedido: primera fase de FLOCK (priorizar tareas de Jira y, más adelante, planif
 - Solo cambia la app (`src/features/calendar/jira.ts`, `JiraDetailsDialog.tsx` y `CalendarPage.tsx`), sin migraciones.
 - Publicado el 07/12/2026 con Luis de acuerdo (push a `main`; sin cambios en la base de datos). Luis lo confirmó en producción y lo aprobó el 07/12/2026 (ya con violeta y borde de puntos redondos).
 - Pruebas: 5 nuevas en `CalendarPage.test.tsx`. `npm run check`: 228 pruebas, lint, tipos y build. Capturas en local: mes, detalle, semana en oscuro y día en celular.
+
+## Fase 15: FLOCK, plan del día (simulación) (07/12/2026, en revisión)
+
+Pedido: que FLOCK arme cada día laboral un plan de bloques de trabajo con las tareas de Jira, restando las reuniones de Outlook y dejando una reserva, **sin escribir nada en Outlook ni en Jira**. Las pruebas reales se hacen con la cuenta de Luis (piloto).
+
+**Decisiones (aprobadas por Luis el 07/12/2026)**
+- **Guardar lo mínimo** ("punto intermedio"): de cada bloque solo se guarda la clave de la tarea (`LIT-88`), la hora, los minutos, el puntaje y si se cumplió. Los títulos y descripciones se siguen leyendo de Jira en vivo. Ocupa menos de 1 MB por persona al año.
+- **Puntaje (0–100)**: vencimiento (vencida 50, hoy 45, próximo día hábil 40, 2 o 3 días hábiles 30, esta semana 20, más adelante 10, sin fecha 5) + prioridad (Highest 30, High 22, Medium o sin prioridad 15, Low 8, Lowest 3) + en curso 10 + sin cambios hace más de 14 días 5. Se muestra el desglose.
+- **Horario por defecto**: lunes a viernes, 8:00 a 17:00, almuerzo 12:00 a 13:00. Cada persona lo cambia en **Horario**.
+- **Tiempo libre**: horario − almuerzo − reuniones de Outlook que ocupan (ocupado, provisional o fuera de la oficina; no las canceladas, rechazadas ni las "disponible"), con 10 min de margen después. Un día completo "Fuera de la oficina" no tiene plan.
+- **Reserva**: 50 % del tiempo libre (configurable de 0 a 90 %).
+- **Bloques**: 60 min por defecto (30 a 90). Si la tarea tiene estimación en Jira (lo que falta o la original), se usa esa. Máximo 2 bloques por tarea al día y nada en huecos de menos de 30 min.
+- **Reparto**: primero un bloque por tarea (las vencidas antes que nadie), luego un segundo bloque a las de mayor puntaje, siempre en el espacio libre más temprano. Lo que no cabe aparece en "Para otros días".
+- **Congelado**: el plan se arma la primera vez que se abre la app en el día (en Tareas o en el calendario) y queda guardado. **Recalcular** respeta el bloque en curso, lo que empieza en la próxima hora y lo ya marcado.
+
+**Base de datos** (`supabase/migrations/20261207120000_flock_plan.sql`)
+- `flock_settings` (horario), `flock_plan_days` (días con plan) y `flock_plan_blocks` (bloques). RLS: cada quien lo suyo y solo con FLOCK.
+- Los bloques solo se crean con `flock_save_plan` (solo el plan de hoy; valida que sean de hoy y, al recalcular, de la hora indicada en adelante). La clave de la tarea se valida con el formato de Jira, así que no se puede guardar texto. De un bloque solo se puede cambiar el estado.
+- Al quitar FLOCK se borran el horario y los planes. Los planes de más de un año se borran cada noche (pg_cron `flock-planes-viejos`).
+
+**Edge Function `flock-jira`**: además trae la estimación de tiempo de cada tarea (`timeestimate` y `timeoriginalestimate`). Sigue sin guardar nada.
+
+**App**
+- **Tareas → Plan del día**: resumen (libre, reuniones, planeado con su meta, reserva), bloques con hora, tarea, enlace a Jira y porqué del puntaje, botones **Cumplido** / **No cumplido**, "Para otros días", **Recalcular** y **Horario**.
+- **Calendario (Día y Semana)**: los bloques se ven como "simulados" (violeta con rayas y etiqueta "Plan"), con su filtro "Plan FLOCK". Al abrir uno se ve el detalle y se puede marcar.
+
+**Pruebas (07/12/2026)**
+- Base de datos: `12_flock_plan.test.sql`, 35 pruebas (sin FLOCK no hay nada, validaciones del horario, solo el plan de hoy, congelado, solo claves, recalcular, otra persona no ve ni marca, quitar FLOCK borra todo, limpieza de más de un año). Se corrigió `07_calendario_general.test.sql`, que usaba fechas fijas de diciembre de 2026 que ya pasaron. Todas: 332.
+- `npm run check`: 256 pruebas (15 del cálculo, 1 nueva de `jira.ts`, 7 de la pantalla del plan, 5 del calendario), lint, tipos y build.
+- Integración: horario y plan por la API con RLS real (congelado, aislamiento entre usuarios, marcar, rechaza texto en la clave). Todas: 31.
+- Capturas en local (con reloj simulado a las 7:45 a. m. y dos reuniones de ejemplo): plan en claro y oscuro, bloque cumplido, horario, celular (sin desbordes), semana con bloques y reuniones, detalle del bloque y día en celular oscuro.
+- Para publicar hace falta el **hotspot** (migración) y desplegar `flock-jira`.
 
 ## Lista de verificación de la entrega
 
