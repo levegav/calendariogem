@@ -695,7 +695,7 @@ Pedido: primera fase de FLOCK (priorizar tareas de Jira y, más adelante, planif
 - Publicada el 03/12/2026: migración aplicada en el proyecto real (por el pooler, con el hotspot), función `flock-jira` desplegada (sin sesión responde 401 y desde otro origen 403) y app en Cloudflare.
 - Prueba real (03/12/2026): Luis conectó su cuenta (`gemconsultinginc.atlassian.net`) y aparecieron sus 2 tareas abiertas del proyecto IT Projects. No hubo restricción por IP: Supabase consulta Jira directamente.
 
-## Ajuste del 03/12/2026: tareas de Jira en el calendario (en revisión)
+## Ajuste del 03/12/2026: tareas de Jira en el calendario (publicado)
 
 - Pedido de Luis: que las tareas de Jira también se vean en el calendario. Se acordó la opción A: el **día que vencen**, como "todo el día". Los bloques de trabajo (opción B) quedan para la fase 15 en adelante.
 - Solo para quien tiene FLOCK y solo cuando su propio calendario está a la vista. Las tareas sin fecha no van al calendario.
@@ -703,6 +703,7 @@ Pedido: primera fase de FLOCK (priorizar tareas de Jira y, más adelante, planif
 - Se ven con fondo azul de Jira y borde punteado, con la etiqueta "Jira". Tienen su propia categoría en los filtros ("Tarea de Jira"), no cuentan como "Creados por mí" y aparecen en la búsqueda.
 - Al abrir una se ve el detalle de solo lectura (vencimiento, proyecto, estado y prioridad) con el botón **Abrir en Jira**.
 - Solo cambia la app (`src/features/calendar/jira.ts`, `JiraDetailsDialog.tsx` y `CalendarPage.tsx`), sin migraciones.
+- Publicado el 07/12/2026 con Luis de acuerdo (push a `main`; sin cambios en la base de datos). Falta que Luis lo confirme en producción.
 - Pruebas: 5 nuevas en `CalendarPage.test.tsx`. `npm run check`: 228 pruebas, lint, tipos y build. Capturas en local: mes, detalle, semana en oscuro y día en celular.
 
 ## Lista de verificación de la entrega
