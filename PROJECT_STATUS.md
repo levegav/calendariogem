@@ -700,7 +700,7 @@ Pedido: primera fase de FLOCK (priorizar tareas de Jira y, más adelante, planif
 - Pedido de Luis: que las tareas de Jira también se vean en el calendario. Se acordó la opción A: el **día que vencen**, como "todo el día". Los bloques de trabajo (opción B) quedan para la fase 15 en adelante.
 - Solo para quien tiene FLOCK y solo cuando su propio calendario está a la vista. Las tareas sin fecha no van al calendario.
 - Se consultan en vivo **una vez al abrir el calendario** (y al recargarlo), no en cada cambio de período. No se guardan y no generan avisos ni notificaciones. Si Jira falla, el calendario se muestra igual, sin aviso (el error se ve en Tareas).
-- Se ven en **violeta con borde continuo** (cambio pedido por Luis el 07/12/2026: el azul con borde punteado ya identifica a Outlook), con la etiqueta "Jira". Tienen su propia categoría en los filtros ("Tarea de Jira"), no cuentan como "Creados por mí" y aparecen en la búsqueda.
+- Se ven en **violeta con borde de puntos redondos** (cambios pedidos por Luis el 07/12/2026: el azul con borde de rayas ya identifica a Outlook), con la etiqueta "Jira". Tienen su propia categoría en los filtros ("Tarea de Jira"), no cuentan como "Creados por mí" y aparecen en la búsqueda.
 - Al abrir una se ve el detalle de solo lectura (vencimiento, proyecto, estado y prioridad) con el botón **Abrir en Jira**.
 - Solo cambia la app (`src/features/calendar/jira.ts`, `JiraDetailsDialog.tsx` y `CalendarPage.tsx`), sin migraciones.
 - Publicado el 07/12/2026 con Luis de acuerdo (push a `main`; sin cambios en la base de datos). Falta que Luis lo confirme en producción.

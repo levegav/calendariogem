@@ -106,7 +106,7 @@ Módulo para priorizar el trabajo con las tareas de **Jira Cloud**. Por ahora es
 - Cada persona conecta **su propia cuenta**: sitio (`empresa.atlassian.net`), correo de Atlassian y un **API token** creado en https://id.atlassian.com/manage-profile/security/api-tokens ("Crear token de API", el normal, sin alcances). No hace falta ser admin de Jira. El token vence como máximo en un año. Cuando vence, la app lo avisa y se pega uno nuevo en "Conexión con Jira".
 - El token se guarda cifrado en Supabase Vault y nadie puede volver a leerlo desde la app, ni el admin. Solo lo usa la Edge Function `flock-jira`.
 - Las tareas se consultan **en vivo** (asignadas a la persona y no terminadas, hasta 300) y **no se guardan**. Solo queda el estado de la conexión.
-- **En el calendario:** las tareas con fecha de vencimiento se ven ese día como "todo el día" (en violeta con borde continuo, para no confundirlas con Outlook; etiqueta "Jira"), solo en el calendario propio de quien tiene FLOCK. Se consultan una vez al abrir el calendario y tienen su filtro "Tarea de Jira".
+- **En el calendario:** las tareas con fecha de vencimiento se ven ese día como "todo el día" (en violeta con borde de puntos redondos, para no confundirlas con Outlook; etiqueta "Jira"), solo en el calendario propio de quien tiene FLOCK. Se consultan una vez al abrir el calendario y tienen su filtro "Tarea de Jira".
 - Si la empresa restringe por IP el acceso a Atlassian, la consulta desde Supabase falla con "sin permiso". La alternativa sería leer Jira desde el agente de la VM.
 - Desplegar la función: `npx supabase functions deploy flock-jira` (con `verify_jwt = false` en `config.toml`, porque la sesión se valida adentro).
 

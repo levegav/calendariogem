@@ -1330,13 +1330,12 @@ button.dayHeader:hover .dayHeaderNumber[data-today='true'] {
 }
 
 /* =============================================================================
-   Tareas de Jira (FLOCK): el día que vencen, fondo violeta y borde continuo
-   con franja izquierda (Outlook usa azul y borde punteado).
+   Tareas de Jira (FLOCK): el día que vencen, fondo violeta y borde de puntos
+   redondos (Outlook usa azul y borde de rayas).
    ========================================================================== */
 .chip[data-jira='true'],
 .block[data-jira='true'] {
-  border: 1px solid color-mix(in srgb, var(--jira) 45%, transparent);
-  border-left: 3px solid var(--jira);
+  border: 2px dotted color-mix(in srgb, var(--jira) 70%, transparent);
   background: color-mix(in srgb, var(--jira) 10%, var(--color-surface));
 }
 
@@ -1361,8 +1360,9 @@ button.dayHeader:hover .dayHeaderNumber[data-today='true'] {
 }
 
 .result[data-jira='true'] {
-  border-color: color-mix(in srgb, var(--jira) 45%, transparent);
-  border-left-color: var(--jira);
+  border-top: 2px dotted color-mix(in srgb, var(--jira) 70%, transparent);
+  border-right: 2px dotted color-mix(in srgb, var(--jira) 70%, transparent);
+  border-bottom: 2px dotted color-mix(in srgb, var(--jira) 70%, transparent);
 }
 
 /* Aviso de que el calendario muestra solo el último año. */
