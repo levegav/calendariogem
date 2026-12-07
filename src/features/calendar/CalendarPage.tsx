@@ -31,6 +31,8 @@ import {
   type PlanBlock,
 } from '../flock/plan'
 import { countMisses, hasLaterPlannedBlock, missLabel } from '../flock/planner'
+import { SlipDialog } from '../flock/SlipDialog'
+import { listSlips, slipAfterMark, type Slip } from '../flock/slips'
 import type { JiraTask } from '../flock/tasks'
 import { useNotifications } from '../notifications/NotificationsContext'
 import {
@@ -62,7 +64,7 @@ import {
   subscribeToOutlookChanges,
 } from './outlook'
 import { OutlookDetailsDialog } from './OutlookDetailsDialog'
-import { PLAN_CATEGORY, planBlocksToEvents } from './plan'
+import { PLAN_CATEGORY, planBlocksToEvents, SLIP_CATEGORY, slipsToEvents } from './plan'
 import { PlanBlockDialog } from './PlanBlockDialog'
 import { newReminderValues, valuesFromEvent, type ReminderFormValues } from './reminderForm'
 import { TimeGridView } from './TimeGridView'
@@ -185,6 +187,8 @@ export function CalendarPage() {
   const [jiraTasks, setJiraTasks] = useState<JiraTask[] | null>(null)
   /** Bloques del plan del día de FLOCK del período (solo en Día y Semana). */
   const [planBlocks, setPlanBlocks] = useState<PlanBlock[]>([])
+  /** Trabajo registrado (Slips) del período, con el plan. */
+  const [slips, setSlips] = useState<Slip[]>([])
   /** Bloques "no cumplido" del último año, para contar las veces por tarea. */
   const [missed, setMissed] = useState<Awaited<ReturnType<typeof listMissedBlocks>>>([])
   /** Bloques inactivos que luego se confirmaron con "Sí se cumplió" (ofrecen Recalcular). */
@@ -231,8 +235,14 @@ export function CalendarPage() {
   // El plan (bloques con hora) se ve en Día y Semana.
   const showsPlan = usesFlock && (view === 'dia' || view === 'semana')
   const visiblePlan = useMemo(
-    () => (showsPlan && showsOwn ? planBlocksToEvents(planBlocks, jiraTasks ?? [], me, countMisses(missed)) : []),
-    [showsPlan, showsOwn, planBlocks, jiraTasks, me, missed],
+    () =>
+      showsPlan && showsOwn
+        ? [
+            ...planBlocksToEvents(planBlocks, jiraTasks ?? [], me, countMisses(missed)),
+            ...slipsToEvents(slips, planBlocks, me),
+          ]
+        : [],
+    [showsPlan, showsOwn, planBlocks, jiraTasks, me, missed, slips],
   )
 
   function changeVisible(ids: string[]) {
@@ -319,11 +329,16 @@ export function CalendarPage() {
   useEffect(() => {
     if (!showsPlan) return
     let cancelled = false
-    Promise.all([listPlanBlocks(range.from, range.to), listMissedBlocks().catch(() => [])]).then(
-      ([blocks, misses]) => {
+    Promise.all([
+      listPlanBlocks(range.from, range.to),
+      listMissedBlocks().catch(() => []),
+      listSlips(range.from, range.to).catch(() => []),
+    ]).then(
+      ([blocks, misses, worked]) => {
         if (cancelled) return
         setPlanBlocks(blocks)
         setMissed(misses)
+        setSlips(worked)
       },
       () => !cancelled && setPlanBlocks([]),
     )
@@ -399,6 +414,9 @@ export function CalendarPage() {
   }
 
   const reload = () => setReloadKey((key) => key + 1)
+  /** Pone (o quita) el Slip de un bloque del plan. */
+  const setBlockSlip = (blockId: number, slip: Slip | null) =>
+    setSlips((prev) => [...prev.filter((s) => s.block_id !== blockId), ...(slip ? [slip] : [])])
   // Las tareas de Jira del período, junto con recordatorios y reuniones.
   const periodEvents = useMemo(() => {
     const due = visibleJira.filter((e) => {
@@ -415,12 +433,14 @@ export function CalendarPage() {
   // "Reunión de Outlook" aparece en los filtros cuando hay reuniones (o está oculta).
   const hasOutlook = events.some((e) => e.outlook) || filters.hiddenCategories.includes(OUTLOOK_CATEGORY.id)
   const hasJira = visibleJira.length > 0 || filters.hiddenCategories.includes(JIRA_CATEGORY.id)
-  const hasPlan = visiblePlan.length > 0 || filters.hiddenCategories.includes(PLAN_CATEGORY.id)
+  const hasPlan = visiblePlan.some((e) => e.plan) || filters.hiddenCategories.includes(PLAN_CATEGORY.id)
+  const hasSlips = visiblePlan.some((e) => e.slip) || filters.hiddenCategories.includes(SLIP_CATEGORY.id)
   const filterCategories = [
     ...categories,
     ...(hasOutlook ? [OUTLOOK_CATEGORY] : []),
     ...(hasJira ? [JIRA_CATEGORY] : []),
     ...(hasPlan ? [PLAN_CATEGORY] : []),
+    ...(hasSlips ? [SLIP_CATEGORY] : []),
   ]
   const taggable = people.filter((p) => p.id !== userId)
   const showingOnlyMine = visibleIds.length === 1 && visibleIds[0] === userId
@@ -627,6 +647,9 @@ export function CalendarPage() {
               : undefined
           }
           onClose={() => setDialog(null)}
+          slip={slips.find((s) => s.block_id === dialog.event.plan!.block.id)}
+          onSlip={setBlockSlip}
+          onTaskClosed={reload}
           onMark={async (status) => {
             const block = dialog.event.plan!.block
             await setBlockStatus(block.id, status)
@@ -646,11 +669,34 @@ export function CalendarPage() {
                 plan: { ...dialog.event.plan!, block: updated, miss: missLabel(updated, countMisses(nextMissed)) },
               },
             })
+            // Cumplido = trabajo registrado (se copia a Jira); si deja de estarlo, se borra.
+            const current = slips.find((s) => s.block_id === block.id)
+            const result = await slipAfterMark(updated, status, current, dialog.event.plan!.task?.summary)
+            setBlockSlip(block.id, result.slip)
+            return result.warning
           }}
         />
       )}
 
-      {dialog?.type === 'details' && !dialog.event.outlook && !dialog.event.jira && !dialog.event.plan && (
+      {dialog?.type === 'details' && dialog.event.slip && (
+        <SlipDialog
+          slip={dialog.event.slip}
+          tasks={[]}
+          onClose={() => setDialog(null)}
+          onSaved={(saved) => {
+            setDialog(null)
+            setSlips((prev) => prev.map((s) => (s.id === saved.id ? saved : s)))
+            setNotice(saved.jira_error ? `Se guardó, pero no se copió a Jira: ${saved.jira_error}` : 'Trabajo ajustado.')
+          }}
+          onDeleted={(id, warning) => {
+            setDialog(null)
+            setSlips((prev) => prev.filter((s) => s.id !== id))
+            setNotice(warning ?? 'Registro borrado.')
+          }}
+        />
+      )}
+
+      {dialog?.type === 'details' && !dialog.event.outlook && !dialog.event.jira && !dialog.event.plan && !dialog.event.slip && (
         <EventDetailsDialog
           event={dialog.event}
           currentUserId={userId}

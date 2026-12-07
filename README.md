@@ -84,7 +84,7 @@ Las reuniones del calendario de Outlook de cada persona se ven en el Calendario 
 - En el calendario se ven con fondo azul y borde punteado, con la marca "Outlook". El detalle muestra organizador, asistentes, respuesta y el botón **Unirse a la reunión** (Teams, Zoom o Meet, si la invitación trae el enlace).
 - En **Usuarios** se ve si el programa de la oficina está conectado y el estado de cada persona: sincronizado, pendiente, **sin permiso en Exchange**, buzón no encontrado o error. **Sincronizar Outlook** pide releer todo en la próxima pasada.
 - Para sumar a alguien: (1) TI le da a la cuenta de servicio permiso de Revisor sobre su calendario; (2) se pone su correo de Outlook en Usuarios.
-- **FLOCK (Fase 16, script 1.2):** el mismo script escribe en Outlook los bloques del plan de quien encendió **Escribir el plan en Outlook** en Horario. Para esa persona, TI sube el permiso de `svccalendario` de Revisor a **Editor** sobre su calendario. Ver la sección de FLOCK.
+- **FLOCK (Fase 16, script 1.2; Slips desde la 1.3):** el mismo script escribe en Outlook los bloques del plan y el trabajo registrado de quien encendió **Escribir el plan en Outlook** en Horario. Para esa persona, TI sube el permiso de `svccalendario` de Revisor a **Editor** sobre su calendario. Ver la sección de FLOCK.
 
 **Por qué corre en la oficina:** la primera versión leía Exchange desde Supabase (Estados Unidos), pero el firewall de Exchange no acepta esas conexiones. Correrlo adentro evita abrir el firewall y deja la contraseña de la cuenta de servicio solo en el Programador de tareas de la VM.
 
@@ -100,9 +100,9 @@ Las reuniones del calendario de Outlook de cada persona se ven en el Calendario 
 - Las citas de FLOCK no aparecen en Outlook: en el registro de la VM sale "FLOCK …: falta el permiso de Editor de svccalendario sobre este calendario", o la VM todavía tiene el script 1.1 (ver `private.outlook_agent.version`).
 - "Exchange no aceptó la cuenta de la tarea": falta `neptune.gemconsulting.inc` en `BackConnectionHostNames` (loopback check), la tarea no está corriendo como `svccalendario`, o cambió su contraseña (actualizarla en la tarea programada).
 
-## FLOCK: tareas de Jira y plan del día (Fases 14 a 16)
+## FLOCK: tareas de Jira, plan del día y trabajo registrado (Fases 14 a 17)
 
-Módulo para priorizar el trabajo con las tareas de **Jira Cloud**. En Jira **no escribe nada**; en Outlook solo escribe los bloques del plan, si la persona lo activa.
+Módulo para priorizar el trabajo con las tareas de **Jira Cloud**. En Jira solo **registra el trabajo** (registro de tiempo) y **cierra una tarea si la persona lo confirma**; en Outlook escribe el plan y el trabajo registrado, si la persona lo activa.
 
 - El admin marca **FLOCK** al editar un usuario en **Usuarios**. Solo esas personas ven el menú **Tareas**.
 - Cada persona conecta **su propia cuenta**: sitio (`empresa.atlassian.net`), correo de Atlassian y un **API token** creado en https://id.atlassian.com/manage-profile/security/api-tokens ("Crear token de API", el normal, sin alcances). No hace falta ser admin de Jira. El token vence como máximo en un año. Cuando vence, la app lo avisa y se pega uno nuevo en "Conexión con Jira".
@@ -117,8 +117,13 @@ Módulo para priorizar el trabajo con las tareas de **Jira Cloud**. En Jira **no
   - Al apagar el interruptor o quitar FLOCK, el agente borra sus citas de FLOCK de hoy en adelante (las de días pasados se quedan como historial).
   - El título de los bloques sigue al de Jira: cada vez que la app trae las tareas, `flock_fill_titles` pone el título actual en los bloques de hoy en adelante (los que faltan y los que cambiaron) y el agente renombra su cita en Outlook. La función responde con `charset=utf-8`: sin eso, Windows PowerShell 5.1 rompe el "·", las tildes y la ñ.
   - Requiere que TI dé a `svccalendario` permiso de **Editor** sobre ese calendario. La función `outlook-agent` entrega la lista en `targets.flock` (`flock_outlook_targets`) y recibe el resultado con la acción `flock` (`flock_outlook_save`).
+- **Trabajo registrado (Fase 17, Slips):** al marcar un bloque **Cumplido** (o "Sí se cumplió") se registra el trabajo con su hora y sus minutos; si deja de estar cumplido, se borra. Se ajusta (día, hora, minutos, nota) o se borra con **Ajustar**, y se registra trabajo a mano en **Tareas → Trabajo registrado** (por semana, con totales). El Slip se escribe solo en la app y se copia:
+  - a **Jira** como registro de tiempo de la tarea, con la nota como comentario ("Trabajo registrado desde FLOCK" si no tiene). Lo ve quien tenga acceso a la tarea. Si Jira no lo acepta (por ejemplo, el proyecto no tiene activado el registro de trabajo), queda guardado con el aviso y el botón **Reintentar**;
+  - a **Outlook**, si está encendido "Escribir el plan en Outlook", como cita pasada "Slip · clave · título" en **Libre** (script 1.3, marca `FlockSlipId`), de los últimos 30 días.
+  - Se puede registrar trabajo de hoy o de los últimos 60 días, de 5 a 720 minutos. Los de más de un año se borran solos.
+- **Cerrar en Jira (Fase 17):** bajo un bloque cumplido sale "¿La tarea quedó terminada?" con **Cerrar en Jira**; pide confirmación y pasa la tarea a un estado terminado. Si el flujo de Jira pide datos para cerrarla o no tiene un paso directo, avisa que se cierre en Jira.
 - Si la empresa restringe por IP el acceso a Atlassian, la consulta desde Supabase falla con "sin permiso". La alternativa sería leer Jira desde el agente de la VM.
-- Desplegar la función: `npx supabase functions deploy flock-jira` (con `verify_jwt = false` en `config.toml`, porque la sesión se valida adentro). La fase 16 también cambió `outlook-agent`.
+- Desplegar la función: `npx supabase functions deploy flock-jira` (con `verify_jwt = false` en `config.toml`, porque la sesión se valida adentro). Las fases 16 y 17 también cambiaron `outlook-agent`.
 
 ## Instalar la app (teléfono o computadora)
 

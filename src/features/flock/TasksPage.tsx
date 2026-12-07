@@ -19,6 +19,7 @@ import {
   type SortMode,
 } from './tasks'
 import styles from './TasksPage.module.css'
+import { WorkLogPanel } from './WorkLogPanel'
 
 type LoadError = { message: string; code: string | null }
 
@@ -26,13 +27,19 @@ type LoadError = { message: string; code: string | null }
 /** Códigos en los que hay que revisar la conexión (token, sitio o permisos). */
 const CONNECTION_CODES = ['token_invalido', 'no_encontrado', 'sin_permiso', 'sin_conexion']
 
-type Tab = 'tareas' | 'plan'
+type Tab = 'tareas' | 'plan' | 'trabajo'
+const TABS: readonly (readonly [Tab, string])[] = [
+  ['tareas', 'Tareas'],
+  ['plan', 'Plan del día'],
+  ['trabajo', 'Trabajo registrado'],
+]
 
 export function TasksPage() {
   const { state } = useAuth()
   const userId = state.status === 'signedIn' ? state.profile.id : ''
   const [params, setParams] = useSearchParams()
-  const tab: Tab = params.get('vista') === 'plan' ? 'plan' : 'tareas'
+  const vista = params.get('vista')
+  const tab: Tab = vista === 'plan' || vista === 'trabajo' ? vista : 'tareas'
   // undefined = cargando; null = todavía no se conectó.
   const [connection, setConnection] = useState<JiraConnection | null | undefined>(undefined)
   const [connectionError, setConnectionError] = useState<string | null>(null)
@@ -178,25 +185,24 @@ export function TasksPage() {
 
       <fieldset className={`segmented ${styles.tabs}`}>
         <legend className="sr-only">Vista</legend>
-        {(
-          [
-            ['tareas', 'Tareas'],
-            ['plan', 'Plan del día'],
-          ] as const
-        ).map(([value, label]) => (
+        {TABS.map(([value, label]) => (
           <label key={value} className={tab === value ? 'is-selected' : undefined}>
             <input
               type="radio"
               name="vista-tareas"
               checked={tab === value}
-              onChange={() => setParams(value === 'plan' ? { vista: 'plan' } : {})}
+              onChange={() => setParams(value === 'tareas' ? {} : { vista: value })}
             />
             {label}
           </label>
         ))}
       </fieldset>
 
-      {tab === 'plan' && (result || !loading) && userId && <DayPlanPanel tasks={result?.tasks ?? null} userId={userId} />}
+      {tab === 'plan' && (result || !loading) && userId && (
+        <DayPlanPanel tasks={result?.tasks ?? null} userId={userId} onTaskClosed={() => void loadTasks()} />
+      )}
+
+      {tab === 'trabajo' && <WorkLogPanel tasks={result?.tasks ?? null} site={connection.site} />}
 
       {tab === 'tareas' && result && (
         <>
@@ -276,7 +282,8 @@ export function TasksPage() {
       {!result && loading && <p className="page-loading">Consultando Jira…</p>}
 
       <p className={`muted ${styles.note}`}>
-        FLOCK no cambia nada en Jira. En Outlook solo escribe los bloques del plan, si lo activa en Horario.
+        En Jira, FLOCK solo registra el trabajo (registro de tiempo) y cierra una tarea si usted lo confirma. En
+        Outlook escribe el plan y el trabajo registrado, si lo activa en Horario.
       </p>
     </section>
   )

@@ -84,7 +84,7 @@ function category(value: unknown): StatusCategory {
 export function toTask(issue: unknown, site: string): JiraTask | null {
   const raw = record(issue)
   const key = text(raw.key)
-  if (!/^[A-Z][A-Z0-9_]*-\d+$/.test(key)) return null
+  if (!KEY_PATTERN.test(key)) return null
   const fields = record(raw.fields)
   const project = record(fields.project)
   const status = record(fields.status)
@@ -138,4 +138,83 @@ export function describeHttpError(status: number): { status: ConnectionStatus; m
     return { status: 'error', message: 'Jira recibió demasiadas consultas. Espere un minuto y vuelva a intentar.' }
   }
   return { status: 'error', message: `Jira respondió con un error (${status}). Intente de nuevo en unos minutos.` }
+}
+
+// ---------------------------------------------------------------------------
+// Fase 17: escribir en Jira (registro de tiempo de los Slips y cerrar tareas)
+// ---------------------------------------------------------------------------
+
+export const KEY_PATTERN = /^[A-Z][A-Z0-9_]*-\d+$/
+export const DEFAULT_WORKLOG_TEXT = 'Trabajo registrado desde FLOCK'
+
+/** Hora para Jira en Costa Rica (UTC−6, sin horario de verano): 2026-12-07T08:00:00.000-0600. */
+export function jiraStarted(iso: string): string {
+  const local = new Date(Date.parse(iso) - 6 * 3_600_000)
+  return `${local.toISOString().slice(0, 23)}-0600`
+}
+
+/** Texto en el formato de documento de Jira (ADF): un párrafo por línea. */
+export function adfText(text: string): Record<string, unknown> {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  return {
+    type: 'doc',
+    version: 1,
+    content: lines.map((line) => ({ type: 'paragraph', content: [{ type: 'text', text: line }] })),
+  }
+}
+
+/** Cuerpo de POST/PUT /rest/api/3/issue/{key}/worklog. Sin nota, un texto fijo. */
+export function worklogBody(startAt: string, minutes: number, note: string | null): Record<string, unknown> {
+  return {
+    started: jiraStarted(startAt),
+    timeSpentSeconds: minutes * 60,
+    comment: adfText(note?.trim() || DEFAULT_WORKLOG_TEXT),
+  }
+}
+
+/** Id del registro de tiempo que devuelve Jira al crearlo. */
+export function worklogId(body: unknown): string | null {
+  const id = record(body).id
+  return typeof id === 'string' && /^\d{1,30}$/.test(id) ? id : null
+}
+
+export interface CloseTransition {
+  id: string
+  /** Estado al que pasa la tarea ("Listo", "Done"…). */
+  status: string
+}
+
+/**
+ * De GET /transitions?expand=transitions.fields, la transición que lleva a un
+ * estado terminado y no pide datos obligatorios (FLOCK no sabría llenarlos).
+ * null si no hay ninguna.
+ */
+export function pickCloseTransition(body: unknown): CloseTransition | null {
+  const transitions = Array.isArray(record(body).transitions) ? (record(body).transitions as unknown[]) : []
+  for (const raw of transitions) {
+    const transition = record(raw)
+    const to = record(transition.to)
+    if (record(to.statusCategory).key !== 'done') continue
+    const fields = Object.values(record(transition.fields)).map(record)
+    if (fields.some((field) => field.required === true && field.hasDefaultValue !== true)) continue
+    const id = text(transition.id)
+    if (!/^\d{1,10}$/.test(id)) continue
+    return { id, status: text(to.name) || text(transition.name) }
+  }
+  return null
+}
+
+/** Mensaje cuando Jira no acepta el registro de tiempo. */
+export function describeWorklogError(status: number): { status: ConnectionStatus; message: string } {
+  if (status === 400) {
+    return {
+      status: 'error',
+      message: 'Jira no aceptó el registro de tiempo. Puede que ese proyecto no tenga activado el registro de trabajo.',
+    }
+  }
+  if (status === 403) {
+    return { status: 'sin_permiso', message: 'Su cuenta de Jira no tiene permiso para registrar tiempo en esa tarea.' }
+  }
+  if (status === 404) return { status: 'error', message: 'Esa tarea ya no existe en Jira o no tiene acceso a ella.' }
+  return describeHttpError(status)
 }

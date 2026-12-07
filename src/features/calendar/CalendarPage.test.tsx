@@ -3,8 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeAuth, fakeProfile, renderWithAuth } from '../../test/fakeAuth'
 import { listCategories } from '../categories/api'
-import { fetchTasks, type TasksResult } from '../flock/api'
+import { fetchTasks, invokeFlock, type TasksResult } from '../flock/api'
 import { ensureTodayPlan, listMissedBlocks, listPlanBlocks, recalculateToday, setBlockStatus, type PlanBlock } from '../flock/plan'
+import { listSlips, type Slip } from '../flock/slips'
 import { deleteReminder, leaveReminder, listCalendarReminders, listPeople, saveReminder, searchReminders, setMyAlerts } from './api'
 import { CalendarPage } from './CalendarPage'
 import {
@@ -29,6 +30,11 @@ vi.mock('../categories/api', () => ({ listCategories: vi.fn() }))
 vi.mock('../flock/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../flock/api')>()),
   fetchTasks: vi.fn(),
+  invokeFlock: vi.fn(),
+}))
+vi.mock('../flock/slips', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../flock/slips')>()),
+  listSlips: vi.fn(),
 }))
 const emptyPlan = { workday: true, dayOff: false, freeMinutes: 0, budgetMinutes: 0, blocks: [], pending: [] }
 vi.mock('../flock/plan', async (importOriginal) => ({
@@ -95,6 +101,19 @@ const planBlocks = [
   planBlock(7, 'IP-2', '2026-11-16T13:00:00-06:00'),
   planBlock(8, 'IP-9', '2026-11-16T14:00:00-06:00'),
 ]
+const savedSlip = (overrides: Partial<Slip> = {}): Slip => ({
+  id: 30,
+  block_id: 7,
+  task_key: 'IP-2',
+  task_title: 'Test proyecto',
+  start_at: '2026-11-16T19:00:00.000Z',
+  minutes: 60,
+  note: null,
+  jira_worklog_id: '10042',
+  jira_error: null,
+  outlook_id: null,
+  ...overrides,
+})
 
 function renderAt(path: string) {
   return renderWithAuth(routes, path, fakeAuth({ status: 'signedIn', profile: me }))
@@ -120,6 +139,15 @@ beforeEach(() => {
   vi.mocked(fetchTasks).mockReset().mockResolvedValue(jiraResult)
   vi.mocked(ensureTodayPlan).mockReset().mockResolvedValue(false)
   vi.mocked(listPlanBlocks).mockReset().mockResolvedValue(planBlocks)
+  vi.mocked(listSlips).mockReset().mockResolvedValue([])
+  vi.mocked(invokeFlock)
+    .mockReset()
+    .mockImplementation(((body: Record<string, unknown>) =>
+      Promise.resolve(
+        body.action === 'slip_save'
+          ? { slip: savedSlip({ start_at: body.start_at as string, minutes: body.minutes as number }) }
+          : { deleted: true, jira_error: null },
+      )) as never)
   vi.mocked(setBlockStatus).mockReset().mockResolvedValue(undefined)
   vi.mocked(listMissedBlocks).mockReset().mockResolvedValue([])
   vi.mocked(recalculateToday).mockReset().mockResolvedValue({ plan: emptyPlan, moved: [], unplaced: [] })
@@ -755,6 +783,13 @@ describe('CalendarPage', () => {
       await userEvent.click(within(dialog).getByRole('button', { name: 'Cumplido' }))
       expect(setBlockStatus).toHaveBeenCalledWith(7, 'cumplido')
       expect(within(dialog).getByRole('button', { name: 'Cumplido' })).toHaveAttribute('aria-pressed', 'true')
+      // Registra el trabajo y, como la tarea sigue abierta, ofrece cerrarla en Jira.
+      expect(invokeFlock).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'slip_save', block_id: 7, task_key: 'IP-2', minutes: 60 }),
+        expect.any(String),
+      )
+      expect(await within(dialog).findByText('Trabajo registrado: 1 h desde 1:00 p. m. · en Jira')).toBeInTheDocument()
+      expect(within(dialog).getByRole('button', { name: 'Cerrar en Jira' })).toBeInTheDocument()
       await userEvent.keyboard('{Escape}')
       expect(screen.getByRole('button', { name: /IP-2 · Test proyecto, .*Plan FLOCK/ })).toHaveAttribute(
         'data-plan',
@@ -795,6 +830,22 @@ describe('CalendarPage', () => {
       await userEvent.click(within(dialog).getByRole('button', { name: 'Recalcular' }))
       expect(recalculateToday).toHaveBeenCalledWith(jiraResult.tasks, 'yo')
       expect(await screen.findByText('Plan recalculado.')).toBeInTheDocument()
+    })
+
+    it('muestra el trabajo registrado aparte del bloque y lo deja ajustar', async () => {
+      // Uno a mano y otro de un bloque que se ajustó (empezó más tarde); el que quedó igual al bloque no se repite.
+      vi.mocked(listSlips).mockResolvedValue([
+        savedSlip({ id: 31, block_id: null, task_key: 'IP-9', task_title: null, start_at: '2026-11-16T15:00:00.000Z', minutes: 30 }),
+        savedSlip({ id: 32, block_id: 8, task_key: 'IP-9', start_at: '2026-11-16T20:30:00.000Z', minutes: 30 }),
+        savedSlip({ id: 33 }),
+      ])
+      renderFlock('/?vista=dia&fecha=2026-11-16')
+      const manual = await screen.findByRole('button', { name: /^Slip · IP-9, 9:00.*Trabajo registrado/ })
+      expect(manual).toHaveAttribute('data-slip', 'true')
+      expect(screen.getAllByRole('button', { name: /^Slip · / })).toHaveLength(2)
+      await userEvent.click(manual)
+      const dialog = await screen.findByRole('dialog', { name: 'Ajustar trabajo registrado' })
+      expect(within(dialog).getByLabelText('Minutos')).toHaveValue(30)
     })
 
     it('se ocultan con el filtro "Plan FLOCK"', async () => {

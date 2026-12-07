@@ -117,6 +117,32 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"flock_slips": {
+                  Row: {
+                    "block_id": number | null,"created_at": string,"id": number,"jira_error": string | null,"jira_worklog_id": string | null,"minutes": number,"note": string | null,"outlook_id": string | null,"outlook_removed": boolean,"start_at": string,"task_key": string,"task_title": string | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "block_id"?: number | null,"created_at"?: string,"id"?: never,"jira_error"?: string | null,"jira_worklog_id"?: string | null,"minutes": number,"note"?: string | null,"outlook_id"?: string | null,"outlook_removed"?: boolean,"start_at": string,"task_key": string,"task_title"?: string | null,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "block_id"?: number | null,"created_at"?: string,"id"?: never,"jira_error"?: string | null,"jira_worklog_id"?: string | null,"minutes"?: number,"note"?: string | null,"outlook_id"?: string | null,"outlook_removed"?: boolean,"start_at"?: string,"task_key"?: string,"task_title"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "flock_slips_block_id_fkey"
+      columns: ["block_id"]
+isOneToOne: true
+      referencedRelation: "flock_plan_blocks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "flock_slips_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"notifications": {
                   Row: {
                     "actor_id": string | null,"created_at": string,"data": NonNullable<Json>,"id": number,"kind": string,"read_at": string | null,"reminder_id": number | null,"reminder_title": string,"user_id": string
@@ -465,7 +491,7 @@ isOneToOne: false
                            },
 "flock_outlook_targets":
 { Args: Record<PropertyKey, never>; Returns: {
-              "blocks": Json,"email": string,"since": string,"user_id": string
+              "blocks": Json,"email": string,"since": string,"slips": Json,"slips_since": string,"user_id": string
             }[]
                            },
 "flock_save_jira":
@@ -474,6 +500,55 @@ isOneToOne: false
 "flock_save_plan":
 { Args: { "p_blocks": Json,"p_date": string,"p_drop_keys"?: (string)[],"p_replace_from"?: string }; Returns: boolean
                            },
+"flock_slip_jira":
+{ Args: { "p_error": string,"p_slip_id": number,"p_user_id": string,"p_worklog_id": string }; Returns: undefined
+                           },
+"flock_slip_put":
+{ Args: { "p_block_id": number,"p_minutes": number,"p_note": string,"p_slip_id": number,"p_start_at": string,"p_task_key": string,"p_task_title": string,"p_user_id": string }; Returns: {
+              "block_id": number | null,
+"created_at": string,
+"id": number,
+"jira_error": string | null,
+"jira_worklog_id": string | null,
+"minutes": number,
+"note": string | null,
+"outlook_id": string | null,
+"outlook_removed": boolean,
+"start_at": string,
+"task_key": string,
+"task_title": string | null,
+"updated_at": string,
+"user_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "flock_slips"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"flock_slip_remove":
+{ Args: { "p_slip_id": number,"p_user_id": string }; Returns: {
+              "block_id": number | null,
+"created_at": string,
+"id": number,
+"jira_error": string | null,
+"jira_worklog_id": string | null,
+"minutes": number,
+"note": string | null,
+"outlook_id": string | null,
+"outlook_removed": boolean,
+"start_at": string,
+"task_key": string,
+"task_title": string | null,
+"updated_at": string,
+"user_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "flock_slips"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "flock_user_has_access":
 { Args: { "p_user_id": string }; Returns: boolean
                            },

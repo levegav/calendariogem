@@ -164,6 +164,7 @@ export function TimeGridView({
                         {event.outlook && <span className="outlook-tag">Outlook</span>}
                         {event.jira && <span className="jira-tag">Jira</span>}
                         {event.plan && <span className="plan-tag">Plan</span>}
+                        {event.slip && <span className="plan-tag">Slip</span>}
                         {event.plan?.miss && (
                           <span className="miss-tag" data-status={event.plan.block.status}>
                             {event.plan.miss}

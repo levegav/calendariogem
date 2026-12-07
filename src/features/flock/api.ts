@@ -51,16 +51,18 @@ export async function deleteJiraConnection(): Promise<void> {
   if (error) throw error
 }
 
-/** Consulta en vivo las tareas de Jira (no se guardan en ningún lado). */
-export async function fetchTasks(): Promise<TasksResult> {
-  const { data, error } = await supabase.functions.invoke<TasksResult>('flock-jira', { body: { action: 'tasks' } })
+/** Llama a la Edge Function flock-jira; sus errores llegan con el mensaje para el usuario. */
+export async function invokeFlock<T>(body: Record<string, unknown>, fallback: string): Promise<T> {
+  const { data, error } = await supabase.functions.invoke<T>('flock-jira', { body })
   if (error instanceof FunctionsHttpError) {
     const payload = await (error.context as Response).json().catch(() => null)
-    throw new TasksError(
-      payload?.error ?? 'No se pudieron consultar las tareas. Intente de nuevo.',
-      typeof payload?.code === 'string' ? payload.code : null,
-    )
+    throw new TasksError(payload?.error ?? fallback, typeof payload?.code === 'string' ? payload.code : null)
   }
   if (error) throw error
-  return data as TasksResult
+  return data as T
+}
+
+/** Consulta en vivo las tareas de Jira (no se guardan en ningún lado). */
+export function fetchTasks(): Promise<TasksResult> {
+  return invokeFlock<TasksResult>({ action: 'tasks' }, 'No se pudieron consultar las tareas. Intente de nuevo.')
 }

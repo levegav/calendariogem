@@ -11,7 +11,9 @@
        mes atrás a tres meses adelante y se las envía a la app.
   FLOCK (desde la 1.2): a quien tiene encendido "Escribir en Outlook" le crea,
   mueve y borra las citas de su plan (permiso de Editor sobre ese calendario).
-  Solo toca citas con la marca de FLOCK (FlockBlockId) y no las lee como reuniones.
+  Desde la 1.3 también escribe sus Slips (trabajo registrado) como citas pasadas
+  en Libre. Solo toca citas con la marca de FLOCK (FlockBlockId o FlockSlipId)
+  y no las lee como reuniones.
   Se conecta a Exchange por la red interna con la sesión de Windows de la tarea
   (no guarda contraseñas) y a la app solo con conexiones de salida por HTTPS.
   Compatible con Windows PowerShell 5.1 (viene con Windows Server).
@@ -30,7 +32,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if (-not $Configuracion) { $Configuracion = Join-Path $PSScriptRoot 'configuracion.json' }
-$script:Version = '1.2'
+$script:Version = '1.3'
 # Fin de la última ventana leída (se envía con las reuniones).
 $script:VentanaHasta = $null
 $script:DiasAtras = 31
@@ -38,8 +40,11 @@ $script:DiasAdelante = 92
 $script:MaxLotesCambios = 20
 $script:LoteDetalles = 50
 $script:TiempoEsperaMs = 30000
-# FLOCK: marca interna de sus citas (id del bloque) y tope de cambios por pasada.
+# FLOCK: marca interna de sus citas (id del bloque o del Slip), versión del
+# Slip (cambia al ajustarlo) y tope de cambios por pasada.
 $script:CampoFlock = '<t:ExtendedFieldURI DistinguishedPropertySetId="PublicStrings" PropertyName="FlockBlockId" PropertyType="String"/>'
+$script:CampoSlip = '<t:ExtendedFieldURI DistinguishedPropertySetId="PublicStrings" PropertyName="FlockSlipId" PropertyType="String"/>'
+$script:CampoVersion = '<t:ExtendedFieldURI DistinguishedPropertySetId="PublicStrings" PropertyName="FlockVersion" PropertyType="String"/>'
 $script:MaxCambiosFlock = 40
 $script:Config = $null
 $script:Registro = Join-Path $PSScriptRoot 'registro.log'
@@ -129,7 +134,7 @@ function New-SolicitudDetalles([string[]]$Ids) {
   $items = ($Ids | ForEach-Object { "<t:ItemId Id=""$(ConvertTo-XmlSeguro $_)""/>" }) -join ''
   return New-Sobre ('<m:GetItem>' +
     '<m:ItemShape><t:BaseShape>IdOnly</t:BaseShape><t:BodyType>Text</t:BodyType>' +
-    "<t:AdditionalProperties>$campos$($script:CampoFlock)</t:AdditionalProperties></m:ItemShape>" +
+    "<t:AdditionalProperties>$campos$($script:CampoFlock)$($script:CampoSlip)</t:AdditionalProperties></m:ItemShape>" +
     "<m:ItemIds>$items</m:ItemIds></m:GetItem>")
 }
 
@@ -146,15 +151,16 @@ function ConvertTo-HoraEws($Valor) {
   return $utc.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
 }
 
-# Citas de FLOCK del calendario desde una hora (las de días pasados no se tocan).
-function New-SolicitudCitasFlock([string]$Correo, $Desde) {
+# Citas de FLOCK del calendario desde una hora (las de antes no se tocan). Con
+# $Campo = CampoSlip, las de los Slips.
+function New-SolicitudCitasFlock([string]$Correo, $Desde, [string]$Campo = $script:CampoFlock) {
   return New-Sobre ('<m:FindItem Traversal="Shallow">' +
     '<m:ItemShape><t:BaseShape>IdOnly</t:BaseShape><t:AdditionalProperties>' +
     '<t:FieldURI FieldURI="item:Subject"/><t:FieldURI FieldURI="calendar:Start"/><t:FieldURI FieldURI="calendar:End"/>' +
-    $script:CampoFlock + '</t:AdditionalProperties></m:ItemShape>' +
+    $Campo + $script:CampoVersion + '</t:AdditionalProperties></m:ItemShape>' +
     '<m:IndexedPageItemView MaxEntriesReturned="500" Offset="0" BasePoint="Beginning"/>' +
     '<m:Restriction><t:And>' +
-    "<t:Exists>$($script:CampoFlock)</t:Exists>" +
+    "<t:Exists>$Campo</t:Exists>" +
     '<t:IsGreaterThanOrEqualTo><t:FieldURI FieldURI="calendar:Start"/>' +
     "<t:FieldURIOrConstant><t:Constant Value=""$(ConvertTo-HoraEws $Desde)""/></t:FieldURIOrConstant>" +
     '</t:IsGreaterThanOrEqualTo></t:And></m:Restriction>' +
@@ -162,21 +168,28 @@ function New-SolicitudCitasFlock([string]$Correo, $Desde) {
     '</m:FindItem>')
 }
 
-function New-CamposCita($Bloque) {
+function New-PropiedadVersion($Bloque) {
+  if (-not $Bloque.version) { return '' }
+  return "<t:ExtendedProperty>$($script:CampoVersion)<t:Value>$(ConvertTo-XmlSeguro ([string]$Bloque.version))</t:Value></t:ExtendedProperty>"
+}
+
+function New-CamposCita($Bloque, [string]$Campo = $script:CampoFlock, [string]$Estado = 'Tentative') {
   return "<t:Subject>$(ConvertTo-XmlSeguro ([string]$Bloque.subject))</t:Subject>" +
     "<t:Body BodyType=""Text"">$(ConvertTo-XmlSeguro ([string]$Bloque.body))</t:Body>" +
     '<t:ReminderIsSet>false</t:ReminderIsSet>' +
-    "<t:ExtendedProperty>$($script:CampoFlock)<t:Value>$([long]$Bloque.id)</t:Value></t:ExtendedProperty>" +
+    "<t:ExtendedProperty>$Campo<t:Value>$([long]$Bloque.id)</t:Value></t:ExtendedProperty>" +
+    (New-PropiedadVersion $Bloque) +
     "<t:Start>$(ConvertTo-HoraEws $Bloque.start_at)</t:Start>" +
     "<t:End>$(ConvertTo-HoraEws $Bloque.end_at)</t:End>" +
-    '<t:LegacyFreeBusyStatus>Tentative</t:LegacyFreeBusyStatus>'
+    "<t:LegacyFreeBusyStatus>$Estado</t:LegacyFreeBusyStatus>"
 }
 
-# Cita nueva: Tentativo, sin alarma y sin invitar a nadie.
-function New-SolicitudCrearCita([string]$Correo, $Bloque) {
+# Cita nueva: sin alarma y sin invitar a nadie. Los bloques van en Tentativo;
+# los Slips (trabajo ya hecho), en Libre.
+function New-SolicitudCrearCita([string]$Correo, $Bloque, [string]$Campo = $script:CampoFlock, [string]$Estado = 'Tentative') {
   return New-Sobre ('<m:CreateItem SendMeetingInvitations="SendToNone">' +
     "<m:SavedItemFolderId>$(New-CarpetaCalendario $Correo)</m:SavedItemFolderId>" +
-    "<m:Items><t:CalendarItem>$(New-CamposCita $Bloque)</t:CalendarItem></m:Items>" +
+    "<m:Items><t:CalendarItem>$(New-CamposCita $Bloque $Campo $Estado)</t:CalendarItem></m:Items>" +
     '</m:CreateItem>')
 }
 
@@ -184,13 +197,20 @@ function New-CampoCambiado([string]$Uri, [string]$Xml) {
   return "<t:SetItemField><t:FieldURI FieldURI=""$Uri""/><t:CalendarItem>$Xml</t:CalendarItem></t:SetItemField>"
 }
 
-# Mueve una cita (hora y asunto), sin avisar a nadie.
+# Mueve una cita (hora y asunto), sin avisar a nadie. Un Slip ajustado también
+# cambia el texto (lleva la nota) y su versión.
 function New-SolicitudMoverCita([string]$Id, $Bloque) {
+  $extra = ''
+  if ($Bloque.version) {
+    $extra = (New-CampoCambiado 'item:Body' "<t:Body BodyType=""Text"">$(ConvertTo-XmlSeguro ([string]$Bloque.body))</t:Body>") +
+      "<t:SetItemField>$($script:CampoVersion)<t:CalendarItem>$(New-PropiedadVersion $Bloque)</t:CalendarItem></t:SetItemField>"
+  }
   return New-Sobre ('<m:UpdateItem ConflictResolution="AlwaysOverwrite" SendMeetingInvitationsOrCancellations="SendToNone">' +
     "<m:ItemChanges><t:ItemChange><t:ItemId Id=""$(ConvertTo-XmlSeguro $Id)""/><t:Updates>" +
     (New-CampoCambiado 'item:Subject' "<t:Subject>$(ConvertTo-XmlSeguro ([string]$Bloque.subject))</t:Subject>") +
     (New-CampoCambiado 'calendar:Start' "<t:Start>$(ConvertTo-HoraEws $Bloque.start_at)</t:Start>") +
     (New-CampoCambiado 'calendar:End' "<t:End>$(ConvertTo-HoraEws $Bloque.end_at)</t:End>") +
+    $extra +
     '</t:Updates></t:ItemChange></m:ItemChanges></m:UpdateItem>')
 }
 
@@ -376,9 +396,17 @@ function Read-CitasFlock([string]$Xml) {
     foreach ($item in $items.ChildNodes) {
       $id = Get-Hijo $item 'ItemId'
       if (-not $id) { continue }
+      # La marca (bloque o Slip) y la versión vienen como propiedades extendidas.
+      $marca = ''
+      $version = ''
+      foreach ($propiedad in @($item.SelectNodes("*[local-name()='ExtendedProperty']"))) {
+        $nombre = (Get-Hijo $propiedad 'ExtendedFieldURI').GetAttribute('PropertyName')
+        if ($nombre -eq 'FlockVersion') { $version = Get-Texto $propiedad 'Value' } else { $marca = Get-Texto $propiedad 'Value' }
+      }
       $citas.Add([pscustomobject]@{
           Id       = $id.GetAttribute('Id')
-          BloqueId = Get-Texto (Get-Hijo $item 'ExtendedProperty') 'Value'
+          BloqueId = $marca
+          Version  = $version
           Asunto   = Get-Texto $item 'Subject'
           Inicio   = Get-Texto $item 'Start'
           Fin      = Get-Texto $item 'End'
@@ -561,15 +589,15 @@ function Sync-Usuario($Usuario) {
 
 # FLOCK: deja el calendario con las citas que dice la app. Crea las que faltan,
 # mueve las que cambiaron y borra las que sobran (solo citas con la marca de
-# FLOCK, desde hoy). Si la persona borró una, la app no la vuelve a pedir.
-# Devuelve lo que informó a la app.
-function Sync-Flock($Objetivo) {
-  $citas = @(Read-CitasFlock (Invoke-Ews (New-SolicitudCitasFlock $Objetivo.email $Objetivo.since)))
-  $bloques = @($Objetivo.blocks | Where-Object { $_ })
+# FLOCK, desde $Desde). Si la persona borró una, la app no la vuelve a pedir.
+# $Tipo: Campo (marca), Clave ('block_id' o 'slip_id') y Estado (Tentative/Free).
+# Suma los cambios a $script:CambiosFlock y devuelve cuántas citas sobraban.
+function Sync-CitasFlock([string]$Correo, $Desde, $Elementos, $Tipo, $Resultados) {
+  $citas = @(Read-CitasFlock (Invoke-Ews (New-SolicitudCitasFlock $Correo $Desde $Tipo.Campo)))
   $deseados = @{}
-  foreach ($bloque in $bloques) { $deseados[[string]$bloque.id] = $bloque }
+  foreach ($elemento in $Elementos) { $deseados[[string]$elemento.id] = $elemento }
+  $nuevo = { param($Id, $OutlookId, $Quitada) [ordered]@{ $Tipo.Clave = [long]$Id; outlook_id = $OutlookId; removed = $Quitada } }
 
-  $resultados = New-Object System.Collections.Generic.List[object]
   $enOutlook = @{}
   $porBorrar = New-Object System.Collections.Generic.List[string]
   foreach ($cita in $citas) {
@@ -579,44 +607,56 @@ function Sync-Flock($Objetivo) {
       continue
     }
     $porBorrar.Add($cita.Id)
-    # De un bloque que ya no va en Outlook (p. ej., "no cumplido") se olvida la cita.
+    # De lo que ya no va en Outlook (p. ej., "no cumplido") se olvida la cita.
     if (-not $deseados.ContainsKey($clave) -and $clave -match '^\d{1,15}$') {
-      $resultados.Add([ordered]@{ block_id = [long]$clave; outlook_id = $null; removed = $false })
+      $Resultados.Add((& $nuevo $clave $null $false))
     }
   }
 
-  $cambios = 0
-  $borrar = @($porBorrar | Select-Object -First $script:MaxCambiosFlock)
+  $borrar = @($porBorrar | Select-Object -First ([Math]::Max(0, $script:MaxCambiosFlock - $script:CambiosFlock)))
   if ($borrar.Count -gt 0) {
     Assert-Respuestas (Invoke-Ews (New-SolicitudBorrarCitas $borrar)) 'DeleteItem'
-    $cambios += $borrar.Count
+    $script:CambiosFlock += $borrar.Count
   }
 
-  foreach ($bloque in $bloques) {
-    $clave = [string]$bloque.id
+  foreach ($elemento in $Elementos) {
+    $clave = [string]$elemento.id
     $cita = $enOutlook[$clave]
     if ($cita) {
-      $igual = $cita.Asunto -ceq [string]$bloque.subject -and
-        (ConvertTo-HoraEws $cita.Inicio) -eq (ConvertTo-HoraEws $bloque.start_at) -and
-        (ConvertTo-HoraEws $cita.Fin) -eq (ConvertTo-HoraEws $bloque.end_at)
-      if (-not $igual -and $cambios -lt $script:MaxCambiosFlock) {
-        Assert-Respuestas (Invoke-Ews (New-SolicitudMoverCita $cita.Id $bloque)) 'UpdateItem'
-        $cambios++
+      $igual = $cita.Asunto -ceq [string]$elemento.subject -and
+        (ConvertTo-HoraEws $cita.Inicio) -eq (ConvertTo-HoraEws $elemento.start_at) -and
+        (ConvertTo-HoraEws $cita.Fin) -eq (ConvertTo-HoraEws $elemento.end_at) -and
+        [string]$cita.Version -ceq [string]$elemento.version
+      if (-not $igual -and $script:CambiosFlock -lt $script:MaxCambiosFlock) {
+        Assert-Respuestas (Invoke-Ews (New-SolicitudMoverCita $cita.Id $elemento)) 'UpdateItem'
+        $script:CambiosFlock++
       }
-      if ([string]$bloque.outlook_id -cne $cita.Id) {
-        $resultados.Add([ordered]@{ block_id = [long]$bloque.id; outlook_id = $cita.Id; removed = $false })
-      }
-    } elseif ($bloque.outlook_id) {
+      if ([string]$elemento.outlook_id -cne $cita.Id) { $Resultados.Add((& $nuevo $clave $cita.Id $false)) }
+    } elseif ($elemento.outlook_id) {
       # Tenía cita y ya no está: la borró la persona. No se vuelve a crear.
-      $resultados.Add([ordered]@{ block_id = [long]$bloque.id; outlook_id = $null; removed = $true })
-    } elseif ($cambios -lt $script:MaxCambiosFlock) {
-      $id = Read-IdCreado (Invoke-Ews (New-SolicitudCrearCita $Objetivo.email $bloque))
-      $cambios++
-      $resultados.Add([ordered]@{ block_id = [long]$bloque.id; outlook_id = $id; removed = $false })
+      $Resultados.Add((& $nuevo $clave $null $true))
+    } elseif ($script:CambiosFlock -lt $script:MaxCambiosFlock) {
+      $id = Read-IdCreado (Invoke-Ews (New-SolicitudCrearCita $Correo $elemento $Tipo.Campo $Tipo.Estado))
+      $script:CambiosFlock++
+      $Resultados.Add((& $nuevo $clave $id $false))
     }
   }
+  return $porBorrar.Count
+}
 
-  $limpio = $bloques.Count -eq 0 -and $porBorrar.Count -le $script:MaxCambiosFlock
+# FLOCK de una persona: los bloques del plan (desde hoy) y, desde la 1.3, sus
+# Slips (de los últimos 30 días). Devuelve lo que informó a la app.
+function Sync-Flock($Objetivo) {
+  $script:CambiosFlock = 0
+  $resultados = New-Object System.Collections.Generic.List[object]
+  $bloques = @($Objetivo.blocks | Where-Object { $_ })
+  $sobran = Sync-CitasFlock $Objetivo.email $Objetivo.since $bloques @{ Campo = $script:CampoFlock; Clave = 'block_id'; Estado = 'Tentative' } $resultados
+  $limpio = $bloques.Count -eq 0 -and $sobran -le $script:MaxCambiosFlock
+  if ($Objetivo.slips_since) {
+    $slips = @($Objetivo.slips | Where-Object { $_ })
+    $sobranSlips = Sync-CitasFlock $Objetivo.email $Objetivo.slips_since $slips @{ Campo = $script:CampoSlip; Clave = 'slip_id'; Estado = 'Free' } $resultados
+    $limpio = $limpio -and $slips.Count -eq 0 -and $sobran + $sobranSlips -le $script:MaxCambiosFlock
+  }
   $informe = [ordered]@{
     action  = 'flock'
     user_id = $Objetivo.user_id
@@ -624,7 +664,7 @@ function Sync-Flock($Objetivo) {
     cleaned = $limpio
   }
   if ($resultados.Count -gt 0 -or $limpio) { $null = Invoke-App $informe }
-  if ($cambios -gt 0) { Write-Registro "FLOCK $($Objetivo.email): $cambios cambios en Outlook" }
+  if ($script:CambiosFlock -gt 0) { Write-Registro "FLOCK $($Objetivo.email): $($script:CambiosFlock) cambios en Outlook" }
   return $informe
 }
 

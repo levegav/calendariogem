@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { Modal } from '../../components/Modal'
 import { formatTime, toCostaRica, todayKey } from '../../lib/dates'
 import { toSpanishMessage } from '../../lib/errors'
+import { BlockWork } from '../flock/BlockWork'
 import type { BlockStatus } from '../flock/plan'
 import { describeScore, formatDuration, LATER_BLOCK_NOTICE, scoreTask } from '../flock/planner'
+import type { Slip } from '../flock/slips'
 import styles from './EventDetailsDialog.module.css'
 import { JIRA_COLOR } from './jira'
 import type { CalendarEvent } from './types'
@@ -14,7 +16,10 @@ const STATUS_LABELS: Record<BlockStatus, string> = {
   no_cumplido: 'No cumplido',
 }
 
-/** Bloque del plan del día de FLOCK: qué tarea, cuándo, por qué y si se cumplió. */
+/**
+ * Bloque del plan del día de FLOCK: qué tarea, cuándo, por qué y si se cumplió.
+ * Cumplido registra el trabajo (Slip); ahí mismo se ajusta y se puede cerrar la tarea en Jira.
+ */
 export function PlanBlockDialog({
   event,
   onClose,
@@ -22,16 +27,24 @@ export function PlanBlockDialog({
   hasLaterBlock = false,
   confirmed = false,
   onRecalculate,
+  slip,
+  onSlip,
+  onTaskClosed,
 }: {
   event: CalendarEvent
   onClose: () => void
-  onMark: (status: BlockStatus) => Promise<void>
+  /** Devuelve un aviso si el trabajo no se pudo copiar o borrar en Jira. */
+  onMark: (status: BlockStatus) => Promise<string | null>
   /** La tarea ya tiene otro bloque pendiente más tarde (el que creó Recalcular). */
   hasLaterBlock?: boolean
   /** Estaba inactivo ("no cumplido") y se confirmó con "Sí se cumplió". */
   confirmed?: boolean
   /** Recalcula el resto de hoy (solo si se puede: plan de hoy y tareas de Jira a mano). */
   onRecalculate?: () => Promise<void>
+  /** El trabajo registrado de este bloque. */
+  slip?: Slip
+  onSlip?: (blockId: number, slip: Slip | null) => void
+  onTaskClosed?: () => void
 }) {
   const { block, task, miss } = event.plan!
   const [error, setError] = useState<string | null>(null)
@@ -55,8 +68,9 @@ export function PlanBlockDialog({
     setError(null)
     try {
       const wasMissed = block.status === 'no_cumplido'
-      await onMark(block.status === status ? 'planeado' : status)
+      const warning = await onMark(block.status === status ? 'planeado' : status)
       setNotice(wasMissed && hasLaterBlock ? LATER_BLOCK_NOTICE : null)
+      if (warning) setError(warning)
     } catch (err) {
       setError(toSpanishMessage(err))
     } finally {
@@ -144,6 +158,25 @@ export function PlanBlockDialog({
           <dt>Resultado</dt>
           <dd>{STATUS_LABELS[block.status]}</dd>
         </dl>
+
+        {onSlip && (
+          <BlockWork
+            block={block}
+            slip={slip}
+            task={task ?? undefined}
+            onSlip={onSlip}
+            onNotice={(message, tone) => {
+              if (tone === 'error') {
+                setError(message)
+                setNotice(null)
+              } else {
+                setNotice(message)
+                setError(null)
+              }
+            }}
+            onClosed={onTaskClosed}
+          />
+        )}
 
         <p className="muted">
           {block.outlook_id

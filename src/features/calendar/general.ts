@@ -29,8 +29,10 @@ export function eventKind(event: CalendarEvent): {
   'data-outlook'?: true
   'data-jira'?: true
   'data-plan'?: string
+  'data-slip'?: true
 } {
   if (event.outlook) return { 'data-outlook': true }
+  if (event.slip) return { 'data-slip': true }
   if (event.jira) return { 'data-jira': true }
   if (event.plan) return { 'data-plan': event.plan.block.status }
   return event.is_general ? { 'data-general': true } : {}
@@ -41,6 +43,7 @@ export function eventOrigin(event: CalendarEvent, separator = ', '): string {
   if (event.outlook) return `calendario de Outlook de ${event.owner.full_name}`
   if (event.jira) return `tarea de Jira de ${event.owner.full_name}`
   if (event.plan) return `plan de FLOCK de ${event.owner.full_name} (simulación)`
+  if (event.slip) return `trabajo registrado en FLOCK por ${event.owner.full_name}`
   const creator = `creado por ${event.owner.full_name}`
   return event.is_general ? `${GENERAL_NAME.toLowerCase()}${separator}${creator}` : creator
 }
@@ -53,6 +56,8 @@ export function ownerLabel(event: CalendarEvent): string {
       ? 'Tarea de Jira de'
       : event.plan
         ? 'Plan de FLOCK de'
-        : 'Creado por'
+        : event.slip
+          ? 'Trabajo registrado por'
+          : 'Creado por'
   return `${prefix}: ${event.owner.full_name}`
 }

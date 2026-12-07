@@ -1,16 +1,25 @@
-// Edge Function de FLOCK: consulta en vivo las tareas de Jira Cloud del usuario.
+// Edge Function de FLOCK: habla con Jira Cloud en nombre del usuario.
 //
 // * Solo para usuarios activos con FLOCK (profiles.flock_access).
 // * El token de Jira se lee de Vault con service_role y nunca sale del servidor.
-// * Las tareas NO se guardan: se devuelven y listo. Solo se guarda el estado de
-//   la conexión (ok, token inválido, etc.) para mostrarlo en la app.
-// * Solo lectura: únicamente GET /myself y POST /search/jql (búsqueda).
+// * "tasks": lee en vivo las tareas abiertas (GET /myself y POST /search/jql).
+//   No se guardan; solo el estado de la conexión, para mostrarlo en la app.
+// * Fase 17, lo único que escribe en Jira:
+//   - "slip_save" / "slip_delete": guarda o borra el Slip en la app y copia el
+//     registro de tiempo (worklog) en la tarea. El Slip manda: si Jira falla,
+//     queda guardado igual, con el error, y se puede reintentar.
+//   - "close_task": pasa la tarea a un estado terminado (la app pide confirmar).
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import {
   basicAuth,
   describeHttpError,
+  describeWorklogError,
+  KEY_PATTERN,
   MAX_PAGES,
+  pickCloseTransition,
+  worklogBody,
+  worklogId,
   parseSearchPage,
   searchBody,
   SITE_PATTERN,
@@ -39,10 +48,12 @@ class HttpError extends Error {
 
 /** Error de Jira: se informa al usuario y queda como estado de la conexión. */
 class JiraError extends Error {
-  constructor(public connection: ConnectionStatus, message: string) {
+  constructor(public connection: ConnectionStatus, message: string, public httpStatus = 0) {
     super(message)
   }
 }
+
+type Describe = (status: number) => { status: ConnectionStatus; message: string }
 
 function readKey(newName: string, legacyName: string): string {
   const raw = Deno.env.get(newName)
@@ -61,7 +72,13 @@ function readKey(newName: string, legacyName: string): string {
 
 const clientOptions = { auth: { persistSession: false, autoRefreshToken: false } }
 
-async function jiraFetch(site: string, auth: string, path: string, init?: RequestInit): Promise<unknown> {
+async function jiraFetch(
+  site: string,
+  auth: string,
+  path: string,
+  init?: RequestInit,
+  describe: Describe = describeHttpError,
+): Promise<unknown> {
   let response: Response
   try {
     response = await fetch(`${site}${path}`, {
@@ -76,10 +93,12 @@ async function jiraFetch(site: string, auth: string, path: string, init?: Reques
   }
   if (!response.ok) {
     await response.body?.cancel()
-    const { status, message } = describeHttpError(response.status)
-    throw new JiraError(status, message)
+    const { status, message } = describe(response.status)
+    throw new JiraError(status, message, response.status)
   }
-  return response.json()
+  // DELETE y las transiciones responden 204 sin cuerpo.
+  const raw = await response.text()
+  return raw ? JSON.parse(raw) : null
 }
 
 async function loadTasks(site: string, auth: string): Promise<{ tasks: JiraTask[]; truncated: boolean }> {
@@ -96,6 +115,177 @@ async function loadTasks(site: string, auth: string): Promise<{ tasks: JiraTask[
     next = result.nextPageToken
   }
   return { tasks, truncated: true }
+}
+
+// ---------------------------------------------------------------------------
+// Fase 17: Slips y cerrar en Jira
+// ---------------------------------------------------------------------------
+
+type Service = ReturnType<typeof createClient>
+
+interface Slip {
+  id: number
+  block_id: number | null
+  task_key: string
+  task_title: string | null
+  start_at: string
+  minutes: number
+  note: string | null
+  jira_worklog_id: string | null
+  jira_error: string | null
+  outlook_id: string | null
+}
+
+const SLIP_COLUMNS = 'id, block_id, task_key, task_title, start_at, minutes, note, jira_worklog_id, jira_error, outlook_id'
+
+function optionalId(value: unknown): number | null {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) throw new HttpError(400, 'Datos no válidos.')
+  return value
+}
+
+/** Errores de la base que el usuario puede corregir (fecha, minutos, permisos). */
+function rpcError(error: { code?: string; message?: string }): Error {
+  if (error.code === 'P0001') return new HttpError(400, error.message ?? 'No se pudo guardar.')
+  if (error.code === 'P0002') return new HttpError(404, 'Ese registro ya no existe.')
+  if (error.code === '42501') return new HttpError(403, error.message ?? 'No tiene acceso a FLOCK.')
+  if (error.code === '23514') return new HttpError(400, 'Los minutos deben estar entre 5 y 720.')
+  return new Error(error.message)
+}
+
+const worklogPath = (key: string, id?: string) =>
+  `/rest/api/3/issue/${encodeURIComponent(key)}/worklog${id ? `/${encodeURIComponent(id)}` : ''}`
+
+async function removeWorklog(site: string, auth: string, key: string, id: string): Promise<void> {
+  try {
+    await jiraFetch(site, auth, worklogPath(key, id), { method: 'DELETE' }, describeWorklogError)
+  } catch (error) {
+    // Ya no estaba en Jira: no hay nada que borrar.
+    if (!(error instanceof JiraError) || error.httpStatus !== 404) throw error
+  }
+}
+
+/** Crea o cambia el registro de tiempo en Jira. Devuelve su id. */
+async function pushWorklog(site: string, auth: string, slip: Slip, previous: Slip | null): Promise<string | null> {
+  const body = JSON.stringify(worklogBody(slip.start_at, slip.minutes, slip.note))
+  const oldId = previous?.jira_worklog_id ?? null
+  if (previous && oldId && previous.task_key === slip.task_key) {
+    try {
+      await jiraFetch(site, auth, worklogPath(slip.task_key, oldId), { method: 'PUT', body }, describeWorklogError)
+      return oldId
+    } catch (error) {
+      // Lo borraron en Jira: se crea de nuevo.
+      if (!(error instanceof JiraError) || error.httpStatus !== 404) throw error
+    }
+  } else if (previous && oldId) {
+    // Cambió de tarea: se quita de la anterior.
+    await removeWorklog(site, auth, previous.task_key, oldId)
+  }
+  const created = await jiraFetch(site, auth, worklogPath(slip.task_key), { method: 'POST', body }, describeWorklogError)
+  return worklogId(created)
+}
+
+async function saveSlip(
+  service: Service,
+  site: string,
+  auth: string,
+  userId: string,
+  body: Record<string, unknown>,
+  reportToken: (error: JiraError) => Promise<void>,
+): Promise<{ slip: Slip }> {
+  const slipId = optionalId(body.slip_id)
+  const blockId = optionalId(body.block_id)
+  const key = typeof body.task_key === 'string' ? body.task_key : ''
+  const startAt = typeof body.start_at === 'string' ? body.start_at : ''
+  const minutes = body.minutes
+  if (!KEY_PATTERN.test(key) || Number.isNaN(Date.parse(startAt))) throw new HttpError(400, 'Datos no válidos.')
+  if (typeof minutes !== 'number' || !Number.isInteger(minutes)) throw new HttpError(400, 'Datos no válidos.')
+  const title = typeof body.task_title === 'string' ? body.task_title : null
+  const note = typeof body.note === 'string' ? body.note : null
+
+  // Cómo estaba antes (para saber si ya tenía registro en Jira).
+  let previous: Slip | null = null
+  if (slipId !== null || blockId !== null) {
+    const query = service.from('flock_slips').select(SLIP_COLUMNS).eq('user_id', userId)
+    const { data, error } = await (slipId !== null ? query.eq('id', slipId) : query.eq('block_id', blockId!)).maybeSingle()
+    if (error) throw error
+    if (slipId !== null && !data) throw new HttpError(404, 'Ese registro ya no existe.')
+    previous = data as Slip | null
+  }
+
+  const { data: saved, error: putError } = await service
+    .rpc('flock_slip_put', {
+      p_user_id: userId,
+      p_slip_id: slipId,
+      p_block_id: blockId,
+      p_task_key: key,
+      p_task_title: title,
+      p_start_at: new Date(startAt).toISOString(),
+      p_minutes: minutes,
+      p_note: note,
+    })
+    .single()
+  if (putError) throw rpcError(putError)
+  const slip = saved as Slip
+
+  let worklog = slip.jira_worklog_id
+  let jiraError: string | null = null
+  try {
+    worklog = await pushWorklog(site, auth, slip, previous)
+  } catch (error) {
+    if (!(error instanceof JiraError)) throw error
+    await reportToken(error)
+    jiraError = error.message
+  }
+  const { error: markError } = await service.rpc('flock_slip_jira', {
+    p_user_id: userId,
+    p_slip_id: slip.id,
+    p_worklog_id: worklog,
+    p_error: jiraError,
+  })
+  if (markError) throw markError
+  return { slip: { ...slip, jira_worklog_id: worklog, jira_error: jiraError } }
+}
+
+async function deleteSlip(
+  service: Service,
+  site: string,
+  auth: string,
+  userId: string,
+  body: Record<string, unknown>,
+  reportToken: (error: JiraError) => Promise<void>,
+): Promise<{ deleted: boolean; jira_error: string | null }> {
+  const slipId = optionalId(body.slip_id)
+  if (slipId === null) throw new HttpError(400, 'Datos no válidos.')
+  const { data, error } = await service.rpc('flock_slip_remove', { p_user_id: userId, p_slip_id: slipId })
+  if (error) throw error
+  const slip = (data as Slip[] | null)?.[0]
+  if (!slip) return { deleted: false, jira_error: null }
+  if (!slip.jira_worklog_id) return { deleted: true, jira_error: null }
+  try {
+    await removeWorklog(site, auth, slip.task_key, slip.jira_worklog_id)
+    return { deleted: true, jira_error: null }
+  } catch (error) {
+    if (!(error instanceof JiraError)) throw error
+    await reportToken(error)
+    // El Slip ya se borró en la app; el registro en Jira queda y se avisa.
+    return { deleted: true, jira_error: `${error.message} El registro de tiempo sigue en Jira: bórrelo allí.` }
+  }
+}
+
+async function closeTask(site: string, auth: string, key: string): Promise<{ status: string }> {
+  const path = `/rest/api/3/issue/${encodeURIComponent(key)}/transitions`
+  const options = await jiraFetch(site, auth, `${path}?expand=transitions.fields`)
+  const transition = pickCloseTransition(options)
+  if (!transition) {
+    throw new HttpError(
+      409,
+      'Jira no permite cerrar esta tarea desde FLOCK (no hay un paso directo a terminada o pide datos). Ciérrela en Jira.',
+      'sin_transicion',
+    )
+  }
+  await jiraFetch(site, auth, path, { method: 'POST', body: JSON.stringify({ transition: { id: transition.id } }) })
+  return { status: transition.status }
 }
 
 Deno.serve(async (req) => {
@@ -124,7 +314,8 @@ Deno.serve(async (req) => {
     const userId = userData.user.id
 
     const body = await req.json().catch(() => null)
-    if (!body || typeof body !== 'object' || body.action !== 'tasks') throw new HttpError(400, 'Acción no válida.')
+    const action = body && typeof body === 'object' ? body.action : null
+    if (!['tasks', 'slip_save', 'slip_delete', 'close_task'].includes(action)) throw new HttpError(400, 'Acción no válida.')
 
     const service = createClient(url, readKey('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_ROLE_KEY'), clientOptions)
 
@@ -148,6 +339,26 @@ Deno.serve(async (req) => {
         p_detail: detail,
         p_account_name: accountName,
       })
+    // Un token vencido se ve también al escribir: queda en "Conexión con Jira".
+    const reportToken = async (error: JiraError) => {
+      if (error.connection === 'token_invalido') await report(error.connection, error.message, null)
+    }
+
+    if (action === 'slip_save') return json(200, await saveSlip(service, cred.site, auth, userId, body, reportToken))
+    if (action === 'slip_delete') return json(200, await deleteSlip(service, cred.site, auth, userId, body, reportToken))
+    if (action === 'close_task') {
+      const key = typeof body.task_key === 'string' ? body.task_key : ''
+      if (!KEY_PATTERN.test(key)) throw new HttpError(400, 'Tarea no válida.')
+      try {
+        return json(200, await closeTask(cred.site, auth, key))
+      } catch (error) {
+        if (error instanceof JiraError) {
+          await reportToken(error)
+          return json(502, { error: error.message, code: error.connection })
+        }
+        throw error
+      }
+    }
 
     try {
       const [me, result] = await Promise.all([

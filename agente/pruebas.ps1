@@ -274,6 +274,70 @@ $informe = Sync-Flock (& $objetivo @((New-Bloque 1 14), (New-Bloque 2 15), (New-
 Test-Igual @(($script:Llamadas -join ','), @($informe.results).Count) @('FindItem,CreateItem,CreateItem', 2) 'respeta el tope de cambios por pasada'
 $script:MaxCambiosFlock = $antes
 
+# --- FLOCK 1.3: Slips (trabajo registrado) como citas en Libre ---
+$slip = [pscustomobject]@{ id = 7; start_at = '2026-12-07T14:00:00+00:00'; end_at = '2026-12-07T14:45:00+00:00'; subject = 'Slip · LIT-88 · Contrato'; body = 'Nota'; version = '1765'; outlook_id = $null }
+$crear = New-SolicitudCrearCita 'ana@gem.com' $slip $script:CampoSlip 'Free'
+Test-Igual ($crear -like '*PropertyName="FlockSlipId"*<t:Value>7</t:Value>*PropertyName="FlockVersion"*<t:Value>1765</t:Value>*<t:LegacyFreeBusyStatus>Free</t:LegacyFreeBusyStatus>*') $true 'el Slip va en Libre, con su marca y su versión'
+Test-Igual ($crear -like '*FlockBlockId*') $false 'sin la marca de los bloques'
+$doc.LoadXml((New-SolicitudMoverCita 'S1' $slip))
+Test-Igual (($doc.OuterXml -like '*FieldURI="item:Body"*') -and ($doc.OuterXml -like '*FlockVersion*1765*')) $true 'al ajustar un Slip cambia también el texto y la versión'
+Test-Igual ((New-SolicitudMoverCita 'C1' $bloque) -like '*item:Body*') $false 'mover un bloque no toca su texto'
+Test-Igual ((New-SolicitudDetalles @('A')) -like '*PropertyName="FlockSlipId"*') $true 'pide la marca de los Slips al leer reuniones (para omitirlas)'
+
+function New-RespuestaSlips([object[]]$Citas) {
+  $items = ($Citas | ForEach-Object {
+      "<t:CalendarItem><t:ItemId Id=""$($_[0])"" ChangeKey=""k""/><t:Subject>$($_[1])</t:Subject><t:Start>$($_[2])</t:Start><t:End>$($_[3])</t:End>" +
+      "<t:ExtendedProperty><t:ExtendedFieldURI PropertyName=""FlockSlipId""/><t:Value>$($_[4])</t:Value></t:ExtendedProperty>" +
+      "<t:ExtendedProperty><t:ExtendedFieldURI PropertyName=""FlockVersion""/><t:Value>$($_[5])</t:Value></t:ExtendedProperty></t:CalendarItem>"
+    }) -join ''
+  return New-Respuesta ("<m:FindItemResponse $M><m:ResponseMessages><m:FindItemResponseMessage ResponseClass=""Success"">" +
+    "<m:ResponseCode>NoError</m:ResponseCode><m:RootFolder><t:Items>$items</t:Items></m:RootFolder>" +
+    '</m:FindItemResponseMessage></m:ResponseMessages></m:FindItemResponse>')
+}
+$script:CitasSlips = @()
+$script:Pedidos = New-Object System.Collections.Generic.List[string]
+function Invoke-Ews([string]$Cuerpo) {
+  $script:Pedidos.Add($Cuerpo)
+  foreach ($clave in @('FindItem', 'CreateItem', 'UpdateItem', 'DeleteItem')) {
+    if ($Cuerpo -like "*<m:$clave*") {
+      $script:Llamadas.Add($clave)
+      switch ($clave) {
+        'FindItem' { if ($Cuerpo -like '*<t:Exists>*FlockSlipId*') { return New-RespuestaSlips $script:CitasSlips } else { return New-RespuestaCitas $script:Citas } }
+        'CreateItem' { $script:Creadas++; return New-RespuestaOk 'CreateItem' "<m:Items><t:CalendarItem><t:ItemId Id=""NUEVA$($script:Creadas)"" ChangeKey=""k""/></t:CalendarItem></m:Items>" }
+        'UpdateItem' { return New-RespuestaOk 'UpdateItem' }
+        'DeleteItem' { return New-RespuestaOk 'DeleteItem' }
+      }
+    }
+  }
+  throw 'solicitud inesperada'
+}
+function New-Slip($Id, $Version, $OutlookId = $null) {
+  return [pscustomobject]@{ id = $Id; start_at = '2026-12-07T14:00:00+00:00'; end_at = '2026-12-07T15:00:00+00:00'; subject = "Slip · LIT-$Id"; body = 'Nota'; version = $Version; outlook_id = $OutlookId }
+}
+$conSlips = { param($Slips) [pscustomobject]@{ user_id = 'u1'; email = 'ana@gem.com'; since = '2026-12-08T06:00:00+00:00'; blocks = @(); slips_since = '2026-11-08T06:00:00+00:00'; slips = $Slips } }
+
+# Slip 1 igual; el 2 se ajustó (otra versión); el 3 es nuevo; el 9 se borró en la app.
+$script:Citas = @()
+$script:CitasSlips = @(
+  @('S1', 'Slip · LIT-1', '2026-12-07T14:00:00Z', '2026-12-07T15:00:00Z', '1', 'v1'),
+  @('S2', 'Slip · LIT-2', '2026-12-07T14:00:00Z', '2026-12-07T15:00:00Z', '2', 'v1'),
+  @('S9', 'Slip · LIT-9', '2026-12-07T14:00:00Z', '2026-12-07T15:00:00Z', '9', 'v1')
+)
+$script:Creadas = 0
+$script:Llamadas.Clear()
+$script:Pedidos.Clear()
+$informe = Sync-Flock (& $conSlips @((New-Slip 1 'v1' 'S1'), (New-Slip 2 'v2' 'S2'), (New-Slip 3 'v1')))
+Test-Igual ($script:Llamadas -join ',') 'FindItem,FindItem,DeleteItem,UpdateItem,CreateItem' 'revisa bloques y Slips: borra el que sobra, ajusta el cambiado y crea el nuevo'
+Test-Igual ($script:Pedidos[1] -like '*<t:Constant Value="2026-11-08T06:00:00Z"*') $true 'busca los Slips desde hace 30 días'
+Test-Igual @($informe.results | ForEach-Object { "$($_.slip_id):$($_.outlook_id):$($_.removed)" }) @('9::False', '3:NUEVA1:False') 'informa los Slips por su id'
+Test-Igual ($script:Pedidos[4] -like '*<t:LegacyFreeBusyStatus>Free</t:LegacyFreeBusyStatus>*') $true 'el Slip nuevo se crea en Libre'
+Test-Igual $informe.cleaned $false 'con Slips no está limpio'
+
+$script:CitasSlips = @(,@('S1', 'Slip · LIT-1', '2026-12-07T14:00:00Z', '2026-12-07T15:00:00Z', '1', 'v1'))
+$script:Llamadas.Clear()
+$informe = Sync-Flock (& $conSlips @())
+Test-Igual @(($script:Llamadas -join ','), $informe.cleaned) @('FindItem,FindItem,DeleteItem', $true) 'sin bloques ni Slips borra todo y avisa que quedó limpio'
+
 function Invoke-Ews([string]$Cuerpo) {
   if ($Cuerpo -like '*<m:FindItem*') { return New-RespuestaCitas @() }
   return New-Respuesta ("<m:CreateItemResponse $M><m:ResponseMessages><m:CreateItemResponseMessage ResponseClass=""Error"">" +

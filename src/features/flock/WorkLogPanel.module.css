@@ -1,0 +1,134 @@
+/* Trabajo registrado (FLOCK, fase 17). Mismo estilo que los bloques del plan. */
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.week {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.week h2 {
+  margin: 0;
+  min-width: 11ch;
+  text-align: center;
+}
+
+.total {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.total strong {
+  font-size: var(--text-xl);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.total span {
+  color: var(--color-muted);
+}
+
+.day {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: var(--text-base);
+}
+
+.day span:first-child::first-letter {
+  text-transform: uppercase;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2) var(--space-4);
+  border-left: 5px solid var(--jira);
+}
+
+.time {
+  display: grid;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.time strong {
+  white-space: nowrap;
+}
+
+.body {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.key {
+  color: var(--jira);
+  font-family: ui-monospace, Consolas, monospace;
+  font-weight: 700;
+}
+
+.error {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+
+.title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--color-text);
+  font-weight: 700;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+a.title:hover {
+  text-decoration: underline;
+}
+
+.title svg {
+  flex-shrink: 0;
+  color: var(--color-muted);
+}
+
+.note {
+  margin: 0;
+  color: var(--color-muted);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

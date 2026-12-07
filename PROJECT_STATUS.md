@@ -22,6 +22,8 @@
 | 14 | FLOCK: tareas de Jira (solo lectura, en vivo) | Terminada (aprobada) |
 | 15 | FLOCK: simulación del plan del día (sin escribir en Outlook) | Terminada (aprobada) |
 | 16 | FLOCK: escribir el plan en Outlook, pasar a otro día, recordatorios del Calendario GEM | Terminada (aprobada) |
+| 17 | FLOCK: trabajo registrado (Slips) copiado a Jira y Outlook, y Cerrar en Jira | Publicada (falta la aprobación) |
+| 18 | FLOCK: avisos de las 9:00 y las 18:00 | Pendiente |
 | Posteriores | Recurrencia, exportar a Excel, feriados, sincronización con Google | — |
 
 Regla: no se empieza una fase sin la autorización explícita del usuario.
@@ -779,6 +781,18 @@ Decisiones de Luis: asunto "FLOCK · clave · título" (se guarda el título; la
 - Pedido de Luis: si se cambia el título de una tarea en Jira, la cita de Outlook conservaba el viejo hasta volver a planear el bloque.
 - Migración `20261208140000_flock_titulos_al_dia.sql`: `flock_fill_titles` ahora también actualiza los títulos que cambiaron (no solo los que faltan), en los bloques propios de hoy en adelante. Se llama cada vez que la app trae las tareas de Jira; el agente renombra la cita en el minuto siguiente.
 - Pruebas: pgTAP 368, `npm run check` 269.
+
+## Fase 17: FLOCK, trabajo registrado (Slips) y Cerrar en Jira (07/12/2026, publicada)
+
+Decisiones de Luis (las recomendadas): el Slip se escribe solo en la app y se copia (no hay sincronización en dos sentidos); se crea solo al marcar un bloque Cumplido (o "Sí se cumplió") con su hora y sus minutos, se puede ajustar o borrar, y se borra si el bloque deja de estar cumplido; también se registra trabajo a mano. A Jira va como registro de tiempo (worklog) con la nota como comentario ("Trabajo registrado desde FLOCK" sin nota); a Outlook como cita pasada "Slip · clave · título" en Libre, solo con el interruptor de Outlook. Después de Cumplido se pregunta "¿La tarea quedó terminada?" con **Cerrar en Jira** (pide confirmación). El registro de tiempo en Jira lo ve quien tiene acceso a la tarea (aceptado).
+
+- **Migración `20261209120000_flock_slips.sql`:** tabla `flock_slips` (tarea, título, inicio, minutos 5–720, nota ≤1000, id del registro en Jira y error, cita de Outlook); RLS: cada quien lee los suyos y nadie escribe directo. Funciones solo para service_role: `flock_slip_put` (de hoy o de los últimos 60 días; con bloque, debe ser propio, cumplido y de la misma tarea; un Slip por bloque), `flock_slip_jira` y `flock_slip_remove`. Al quitar FLOCK se borran; los de más de un año se borran solos. `flock_outlook_targets` devuelve también los Slips de los últimos 30 días (con su versión) y `flock_outlook_save` acepta `slip_id`.
+- **Función `flock-jira`:** acciones nuevas `slip_save` (guarda y crea o cambia el worklog; si Jira falla, el Slip queda guardado con el error y se puede reintentar; si lo borraron en Jira se crea de nuevo), `slip_delete` (borra y quita el worklog; si Jira falla, avisa que hay que borrarlo allá) y `close_task` (elige la transición a un estado terminado que no pida datos; si no hay, pide cerrarla en Jira). Un token vencido al escribir queda en "Conexión con Jira".
+- **Función `outlook-agent`:** acepta los resultados con `slip_id`.
+- **Script de la VM 1.3:** también escribe los Slips (marca `FlockSlipId`, en Libre); con la marca `FlockVersion` sabe cuándo se ajustó uno y le cambia el texto (la nota). Comparte el tope de 40 cambios por pasada. No los lee como reuniones.
+- **App:** en **Plan del día**, bajo cada bloque cumplido: el trabajo registrado (Ajustar, Reintentar si no se copió a Jira, Registrar si falta) y "¿La tarea quedó terminada?" → **Cerrar en Jira**. Pestaña nueva **Trabajo registrado** (por semana, con totales por día y de la semana, **Registrar trabajo** a mano, ajustar y borrar). En el calendario: el detalle del bloque tiene lo mismo, y los Slips que no coinciden con su bloque (a mano o ajustados) se ven como "Slip · clave" en violeta lleno, con su filtro "Trabajo registrado".
+- **Pruebas:** pgTAP 392 (24 nuevas en `14_flock_slips`), script 60 (11 nuevas, en PowerShell 5.1 y 7), `npm run check` 285 (16 nuevas; lint, tipos y build). Funciones probadas en local contra la base (validaciones, permisos y el camino completo del agente con un Slip; sin llamar a Jira). Esa prueba encontró dos errores, ya corregidos: faltaba el permiso de lectura de service_role sobre `flock_slips` y `outlook-agent` descartaba los resultados de los Slips. Capturas en local (plan con trabajo, Ajustar, Trabajo registrado, Registrar, calendario, detalle y teléfono).
+- **Al publicar:** `db push` (con el hotspot), desplegar `flock-jira` y `outlook-agent`, push, y copiar el script 1.3 a la VM. Lo que se registra se copia a Jira de inmediato (no depende del interruptor de Outlook).
 
 ## Lista de verificación de la entrega
 

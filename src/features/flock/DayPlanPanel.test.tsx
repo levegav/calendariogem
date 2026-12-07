@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fromCostaRica, todayKey, weekday } from '../../lib/dates'
 import { fakeAuth, fakeProfile, renderWithAuth } from '../../test/fakeAuth'
-import { fetchTasks, getJiraConnection, type JiraConnection, type TasksResult } from './api'
+import { fetchTasks, getJiraConnection, invokeFlock, type JiraConnection, type TasksResult } from './api'
 import {
   ensureTodayPlan,
   getPlanDay,
@@ -17,6 +17,7 @@ import {
   type PlanBlock,
 } from './plan'
 import { DEFAULT_SETTINGS } from './planner'
+import { listSlips, type Slip } from './slips'
 import type { JiraTask } from './tasks'
 import { TasksPage } from './TasksPage'
 
@@ -24,6 +25,11 @@ vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   getJiraConnection: vi.fn(),
   fetchTasks: vi.fn(),
+  invokeFlock: vi.fn(),
+}))
+vi.mock('./slips', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./slips')>()),
+  listSlips: vi.fn(),
 }))
 vi.mock('./plan', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./plan')>()),
@@ -84,6 +90,29 @@ const block = (id: number, key: string, minutes: number, score: number): PlanBlo
   score,
   status: 'planeado',
 })
+const slip = (id: number, overrides: Partial<Slip> = {}): Slip => ({
+  id,
+  block_id: 1,
+  task_key: 'LEG-1',
+  task_title: 'Revisar contrato',
+  start_at: fromCostaRica(today, 480),
+  minutes: 60,
+  note: null,
+  jira_worklog_id: '10042',
+  jira_error: null,
+  outlook_id: null,
+  ...overrides,
+})
+/** Lo que responde la Edge Function: guarda el Slip tal como llega (id 50) y lo copia a Jira. */
+function fakeFlock(body: Record<string, unknown>) {
+  if (body.action === 'slip_save') {
+    const { action: _action, slip_id, ...rest } = body
+    return Promise.resolve({ slip: slip((slip_id as number) ?? 50, { note: null, ...(rest as Partial<Slip>) }) })
+  }
+  if (body.action === 'slip_delete') return Promise.resolve({ deleted: true, jira_error: null })
+  if (body.action === 'close_task') return Promise.resolve({ status: 'Listo' })
+  return Promise.reject(new Error('acción inesperada'))
+}
 // Todos los días laborales: la prueba no depende del día en que corra.
 const everyDay = { ...DEFAULT_SETTINGS, workdays: [0, 1, 2, 3, 4, 5, 6] }
 const profile = fakeProfile({ flock_access: true })
@@ -109,6 +138,8 @@ beforeEach(() => {
   vi.mocked(recalculateToday).mockReset().mockResolvedValue({ plan: emptyPlan, moved: [], unplaced: [] })
   vi.mocked(saveSettings).mockReset().mockResolvedValue(undefined)
   vi.mocked(setBlockStatus).mockReset().mockResolvedValue(undefined)
+  vi.mocked(listSlips).mockReset().mockResolvedValue([])
+  vi.mocked(invokeFlock).mockReset().mockImplementation((body) => fakeFlock(body) as never)
 })
 
 describe('Plan del día (FLOCK)', () => {
@@ -183,9 +214,79 @@ describe('Plan del día (FLOCK)', () => {
     await userEvent.click(done)
     expect(setBlockStatus).toHaveBeenCalledWith(1, 'cumplido')
     expect(done).toHaveAttribute('aria-pressed', 'true')
+    // Cumplido registra el trabajo con la hora y los minutos del bloque (y lo copia a Jira).
+    expect(invokeFlock).toHaveBeenCalledWith(
+      {
+        action: 'slip_save',
+        block_id: 1,
+        task_key: 'LEG-1',
+        task_title: 'Revisar contrato',
+        start_at: fromCostaRica(today, 480),
+        minutes: 60,
+      },
+      expect.any(String),
+    )
+    expect(await within(item).findByText('Trabajo registrado: 1 h desde 8:00 a. m. · en Jira')).toBeInTheDocument()
     await userEvent.click(done)
     expect(setBlockStatus).toHaveBeenLastCalledWith(1, 'planeado')
     expect(done).toHaveAttribute('aria-pressed', 'false')
+    // Desmarcarlo borra lo registrado (fue un error).
+    expect(invokeFlock).toHaveBeenLastCalledWith({ action: 'slip_delete', slip_id: 50 }, expect.any(String))
+    expect(within(item).queryByText(/Trabajo registrado/)).not.toBeInTheDocument()
+  })
+
+  it('si Jira no acepta el registro, queda guardado con el aviso y se puede reintentar', async () => {
+    vi.mocked(invokeFlock).mockImplementation(((body: Record<string, unknown>) =>
+      fakeFlock(body).then((r) =>
+        'slip' in (r as object) ? { slip: { ...(r as { slip: Slip }).slip, jira_worklog_id: null, jira_error: 'Jira no aceptó.' } } : r,
+      )) as never)
+    renderPlan()
+    const item = (await screen.findByText('Revisar contrato')).closest('li')!
+    await userEvent.click(within(item).getByRole('button', { name: 'Cumplido' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Se registró el trabajo, pero no se copió a Jira: Jira no aceptó.')
+    expect(within(item).getByText(/no se copió a Jira/)).toBeInTheDocument()
+    vi.mocked(invokeFlock).mockImplementation((body) => fakeFlock(body) as never)
+    await userEvent.click(within(item).getByRole('button', { name: 'Reintentar' }))
+    expect(invokeFlock).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'slip_save', slip_id: 50 }), expect.any(String))
+    expect(await within(item).findByText(/· en Jira$/)).toBeInTheDocument()
+  })
+
+  it('ajusta el trabajo registrado de un bloque cumplido', async () => {
+    vi.mocked(listPlanBlocks).mockResolvedValue([{ ...block(1, 'LEG-1', 480, 65), status: 'cumplido' }])
+    vi.mocked(listSlips).mockResolvedValue([slip(8)])
+    renderPlan()
+    const item = (await screen.findByText('Revisar contrato')).closest('li')!
+    await userEvent.click(within(item).getByRole('button', { name: 'Ajustar' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Ajustar trabajo registrado' })
+    const minutes = within(dialog).getByLabelText('Minutos')
+    await userEvent.clear(minutes)
+    await userEvent.type(minutes, '45')
+    await userEvent.type(within(dialog).getByLabelText('Nota (opcional)'), 'Borrador listo')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+    expect(invokeFlock).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'slip_save', slip_id: 8, block_id: 1, minutes: 45, note: 'Borrador listo' }),
+      expect.any(String),
+    )
+    expect(await within(item).findByText('Trabajo registrado: 45 min desde 8:00 a. m. · en Jira')).toBeInTheDocument()
+  })
+
+  it('pregunta si la tarea quedó terminada y la cierra en Jira solo si se confirma', async () => {
+    vi.mocked(listPlanBlocks).mockResolvedValue([{ ...block(1, 'LEG-1', 480, 65), status: 'cumplido' }])
+    vi.mocked(listSlips).mockResolvedValue([slip(8)])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    renderPlan()
+    const item = (await screen.findByText('Revisar contrato')).closest('li')!
+    expect(within(item).getByText('¿La tarea quedó terminada?')).toBeInTheDocument()
+    await userEvent.click(within(item).getByRole('button', { name: 'Cerrar en Jira' }))
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('¿Cerrar LEG-1 en Jira?'))
+    expect(invokeFlock).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'close_task' }), expect.any(String))
+    confirm.mockReturnValue(true)
+    await userEvent.click(within(item).getByRole('button', { name: 'Cerrar en Jira' }))
+    expect(invokeFlock).toHaveBeenCalledWith({ action: 'close_task', task_key: 'LEG-1' }, expect.any(String))
+    expect(await screen.findByRole('status')).toHaveTextContent('LEG-1 quedó en "Listo" en Jira.')
+    // Vuelve a consultar las tareas (la cerrada ya no aparece).
+    expect(fetchTasks).toHaveBeenCalledTimes(2)
+    confirm.mockRestore()
   })
 
   it('recalcula el resto del día', async () => {
@@ -252,5 +353,83 @@ describe('Plan del día (FLOCK)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar horario' }))
     expect(within(dialog).getByRole('alert')).toHaveTextContent('Elija al menos un día de trabajo.')
     expect(saveSettings).not.toHaveBeenCalled()
+  })
+})
+
+describe('Trabajo registrado (FLOCK)', () => {
+  function renderWork() {
+    return renderWithAuth(
+      [{ path: '/tareas', element: <TasksPage /> }],
+      '/tareas?vista=trabajo',
+      fakeAuth({ status: 'signedIn', profile }),
+    )
+  }
+
+  it('muestra lo registrado en la semana con los totales', async () => {
+    vi.mocked(listSlips).mockResolvedValue([
+      slip(8),
+      slip(9, { block_id: null, task_key: 'OPS-2', task_title: 'Pagar patentes', start_at: fromCostaRica(today, 600), minutes: 30, note: 'Llamada al banco', jira_worklog_id: null, jira_error: 'Jira no aceptó.' }),
+    ])
+    renderWork()
+    expect((await screen.findByText('registradas en la semana')).closest('p')).toHaveTextContent('1 h 30 min')
+    // El día también lleva su total.
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('1 h 30 min')
+    expect(screen.getByText('Llamada al banco')).toBeInTheDocument()
+    expect(screen.getByText('Registrado a mano')).toBeInTheDocument()
+    expect(screen.getByText('No se copió a Jira')).toHaveAttribute('title', 'Jira no aceptó.')
+    expect(screen.getByRole('link', { name: /Pagar patentes/ })).toHaveAttribute('href', 'https://gem.atlassian.net/browse/OPS-2')
+  })
+
+  it('registra trabajo a mano en una tarea abierta', async () => {
+    renderWork()
+    expect(await screen.findByText('Sin trabajo registrado esta semana')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar trabajo' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Registrar trabajo' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Elija la tarea.')
+    await userEvent.selectOptions(within(dialog).getByLabelText('Tarea'), 'OPS-2')
+    const minutes = within(dialog).getByLabelText('Minutos')
+    await userEvent.clear(minutes)
+    await userEvent.type(minutes, '30')
+    await userEvent.type(within(dialog).getByLabelText('Nota (opcional)'), 'Llamada al banco')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+    expect(invokeFlock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'slip_save',
+        block_id: null,
+        task_key: 'OPS-2',
+        task_title: 'Pagar patentes',
+        minutes: 30,
+        note: 'Llamada al banco',
+      }),
+      expect.any(String),
+    )
+    expect(await screen.findByRole('status')).toHaveTextContent('Trabajo registrado y copiado a Jira.')
+  })
+
+  it('no acepta minutos fuera de rango', async () => {
+    renderWork()
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar trabajo' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Registrar trabajo' })
+    await userEvent.selectOptions(within(dialog).getByLabelText('Tarea'), 'OPS-2')
+    const minutes = within(dialog).getByLabelText('Minutos')
+    await userEvent.clear(minutes)
+    await userEvent.type(minutes, '2')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Los minutos deben estar entre 5 y 720.')
+    expect(invokeFlock).not.toHaveBeenCalled()
+  })
+
+  it('borra un registro con confirmación', async () => {
+    vi.mocked(listSlips).mockResolvedValueOnce([slip(8)]).mockResolvedValue([])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderWork()
+    await userEvent.click(await screen.findByRole('button', { name: 'Ajustar' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Ajustar trabajo registrado' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Borrar' }))
+    expect(invokeFlock).toHaveBeenCalledWith({ action: 'slip_delete', slip_id: 8 }, expect.any(String))
+    expect(await screen.findByRole('status')).toHaveTextContent('Registro borrado.')
+    expect(await screen.findByText('Sin trabajo registrado esta semana')).toBeInTheDocument()
+    confirm.mockRestore()
   })
 })

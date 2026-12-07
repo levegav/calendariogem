@@ -4,6 +4,7 @@ import { addDays, formatLongDate, formatTime, toCostaRica, todayKey, weekday } f
 import { toSpanishMessage } from '../../lib/errors'
 import { useNowMinutes } from '../../lib/useNowMinutes'
 import type { CalendarEvent } from '../calendar/types'
+import { BlockWork } from './BlockWork'
 import { addConfirmed, readConfirmed, removeConfirmed } from './confirmed'
 import styles from './DayPlanPanel.module.css'
 import { FlockSettingsDialog } from './FlockSettingsDialog'
@@ -35,6 +36,7 @@ import {
   totalMinutes,
   type FlockSettings,
 } from './planner'
+import { listSlips, slipAfterMark, type Slip } from './slips'
 import type { JiraTask } from './tasks'
 
 const PENDING_SHOWN = 5
@@ -46,14 +48,26 @@ interface Loaded {
   day: PlanDayInfo | null
   /** Bloques "no cumplido" del último año (para contar las veces por tarea). */
   missed: Awaited<ReturnType<typeof listMissedBlocks>>
+  /** Trabajo registrado hoy (los Slips de los bloques cumplidos y los registrados a mano). */
+  slips: Slip[]
 }
 
 /**
  * Plan del día de FLOCK: bloques de trabajo para hoy según el puntaje de las
  * tareas, el horario, las reuniones de Outlook y los recordatorios del
- * Calendario GEM. No escribe nada en Jira; en Outlook, solo si se activa en Horario.
+ * Calendario GEM. Al marcar un bloque como cumplido se registra el trabajo
+ * (Slip), que se copia a Jira; en Outlook, solo si se activa en Horario.
  */
-export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; userId: string }) {
+export function DayPlanPanel({
+  tasks,
+  userId,
+  onTaskClosed,
+}: {
+  tasks: JiraTask[] | null
+  userId: string
+  /** Se cerró una tarea en Jira: conviene volver a consultar las tareas. */
+  onTaskClosed?: () => void
+}) {
   const today = todayKey()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -68,14 +82,15 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
   const load = useCallback(async () => {
     // Con las tareas a mano, la primera vez del día se calcula y se congela el plan.
     if (tasks) await ensureTodayPlan(tasks, userId)
-    const [settings, blocks, meetings, day, missed] = await Promise.all([
+    const [settings, blocks, meetings, day, missed, slips] = await Promise.all([
       getSettings(),
       listPlanBlocks(today, addDays(today, 1)),
       listDayMeetings(userId, today),
       getPlanDay(today),
       listMissedBlocks(),
+      listSlips(today, addDays(today, 1)),
     ])
-    return { settings, blocks, meetings, day, missed }
+    return { settings, blocks, meetings, day, missed, slips }
   }, [tasks, userId, today])
 
   useEffect(() => {
@@ -94,6 +109,27 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
   }, [load])
 
   const byKey = useMemo(() => new Map((tasks ?? []).map((t) => [t.key, t])), [tasks])
+
+  /** Pone (o quita) el Slip de un bloque en lo cargado. */
+  const setSlip = useCallback((blockId: number, slip: Slip | null) => {
+    setLoaded(
+      (prev) =>
+        prev && {
+          ...prev,
+          slips: [...prev.slips.filter((s) => s.block_id !== blockId), ...(slip ? [slip] : [])],
+        },
+    )
+  }, [])
+
+  const showMessage = useCallback((message: string, tone: 'success' | 'error') => {
+    if (tone === 'error') {
+      setError(message)
+      setNotice(null)
+    } else {
+      setNotice(message)
+      setError(null)
+    }
+  }, [])
 
   async function recalculate() {
     if (!tasks) return
@@ -136,6 +172,11 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
                 : prev.missed.filter((m) => m.id !== block.id),
           },
       )
+      // Cumplido = trabajo registrado (se copia a Jira); si deja de estarlo, se borra.
+      const current = loaded?.slips.find((s) => s.block_id === block.id)
+      const result = await slipAfterMark({ ...block, status: next }, next, current, byKey.get(block.task_key)?.summary)
+      setSlip(block.id, result.slip)
+      if (result.warning) setError(result.warning)
     } catch (err) {
       setError(toSpanishMessage(err))
     }
@@ -150,7 +191,7 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
   }
   if (!loaded) return <p className="page-loading">Armando el plan del día…</p>
 
-  const { settings, blocks, meetings, day, missed } = loaded
+  const { settings, blocks, meetings, day, missed, slips } = loaded
   const misses = countMisses(missed)
   const workday = settings.workdays.includes(weekday(today))
   const { busy, dayOff } = busyFromMeetings(meetings, today)
@@ -286,6 +327,14 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
                           {tasks ? 'Ya no está abierta en Jira (o ya no está asignada a usted).' : (block.task_title ?? block.task_key)}
                         </span>
                       )}
+                      <BlockWork
+                        block={block}
+                        slip={slips.find((s) => s.block_id === block.id)}
+                        task={task}
+                        onSlip={setSlip}
+                        onNotice={showMessage}
+                        onClosed={onTaskClosed}
+                      />
                     </div>
                     <div className={styles.marks} role="group" aria-label={`Resultado de ${block.task_key}`}>
                       {block.status === 'no_cumplido' ? (

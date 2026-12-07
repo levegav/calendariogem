@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { basicAuth, describeHttpError, FIELDS, parseSearchPage, priorityRank, searchBody, toTask } from './jira'
+import {
+  adfText,
+  basicAuth,
+  describeHttpError,
+  describeWorklogError,
+  FIELDS,
+  jiraStarted,
+  parseSearchPage,
+  pickCloseTransition,
+  priorityRank,
+  searchBody,
+  toTask,
+  worklogBody,
+  worklogId,
+} from './jira'
 
 const SITE = 'https://gem.atlassian.net'
 
@@ -107,5 +121,75 @@ describe('flock-jira: consulta', () => {
     expect(describeHttpError(403).status).toBe('sin_permiso')
     expect(describeHttpError(404).status).toBe('no_encontrado')
     expect(describeHttpError(500).status).toBe('error')
+  })
+})
+
+describe('registro de tiempo (Slips)', () => {
+  it('pone la hora de Costa Rica con su desfase', () => {
+    expect(jiraStarted('2026-12-07T14:00:00.000Z')).toBe('2026-12-07T08:00:00.000-0600')
+    expect(jiraStarted('2026-12-08T03:30:00Z')).toBe('2026-12-07T21:30:00.000-0600')
+  })
+
+  it('arma el cuerpo con segundos y la nota como comentario', () => {
+    expect(worklogBody('2026-12-07T14:00:00Z', 45, 'Borrador listo\n\nFalta firmar')).toEqual({
+      started: '2026-12-07T08:00:00.000-0600',
+      timeSpentSeconds: 2700,
+      comment: {
+        type: 'doc',
+        version: 1,
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'Borrador listo' }] },
+          { type: 'paragraph', content: [{ type: 'text', text: 'Falta firmar' }] },
+        ],
+      },
+    })
+  })
+
+  it('sin nota usa el texto fijo', () => {
+    expect(worklogBody('2026-12-07T14:00:00Z', 60, '  ').comment).toEqual(adfText('Trabajo registrado desde FLOCK'))
+    expect(worklogBody('2026-12-07T14:00:00Z', 60, null).comment).toEqual(adfText('Trabajo registrado desde FLOCK'))
+  })
+
+  it('lee el id que devuelve Jira', () => {
+    expect(worklogId({ id: '10042', timeSpentSeconds: 2700 })).toBe('10042')
+    expect(worklogId({ id: 10042 })).toBeNull()
+    expect(worklogId(null)).toBeNull()
+  })
+
+  it('explica por qué Jira no aceptó el registro', () => {
+    expect(describeWorklogError(400).message).toContain('registro de trabajo')
+    expect(describeWorklogError(401).status).toBe('token_invalido')
+    expect(describeWorklogError(403).status).toBe('sin_permiso')
+  })
+})
+
+describe('cerrar en Jira', () => {
+  const transition = (id: string, name: string, category: string, fields: Record<string, unknown> = {}) => ({
+    id,
+    name,
+    to: { name, statusCategory: { key: category } },
+    fields,
+  })
+
+  it('elige la transición que termina la tarea', () => {
+    const body = {
+      transitions: [transition('11', 'En curso', 'indeterminate'), transition('31', 'Listo', 'done')],
+    }
+    expect(pickCloseTransition(body)).toEqual({ id: '31', status: 'Listo' })
+  })
+
+  it('salta las que piden datos obligatorios', () => {
+    const body = {
+      transitions: [
+        transition('41', 'Resuelta', 'done', { resolution: { required: true, hasDefaultValue: false } }),
+        transition('51', 'Cerrada', 'done', { resolution: { required: true, hasDefaultValue: true } }),
+      ],
+    }
+    expect(pickCloseTransition(body)).toEqual({ id: '51', status: 'Cerrada' })
+  })
+
+  it('null si no se puede cerrar desde FLOCK', () => {
+    expect(pickCloseTransition({ transitions: [transition('11', 'En curso', 'indeterminate')] })).toBeNull()
+    expect(pickCloseTransition({})).toBeNull()
   })
 })

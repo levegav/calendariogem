@@ -1,4 +1,5 @@
 import type { PlanBlock } from '../flock/plan'
+import type { Slip } from '../flock/slips'
 import type { JiraTask } from '../flock/tasks'
 
 export type CalendarView = 'dia' | 'semana' | 'mes' | 'ano'
@@ -47,6 +48,8 @@ export interface CalendarEvent {
   jira?: JiraTask
   /** Solo en los bloques del plan del día de FLOCK (en Outlook solo si la persona lo activa). */
   plan?: { block: PlanBlock; task: JiraTask | null; /** "No cumplido · 2.ª vez", etc. */ miss: string | null }
+  /** Solo en el trabajo registrado en FLOCK (Slips). */
+  slip?: Slip
 }
 
 export interface OutlookAttendee {

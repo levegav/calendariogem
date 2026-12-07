@@ -9,13 +9,15 @@
 //
 // Acciones (POST JSON):
 //   { action: 'targets', version, host } -> { targets: [{ user_id, email, sync_state, needs_full }],
-//                                             flock: [{ user_id, email, since, blocks }] }
+//                                             flock: [{ user_id, email, since, blocks, slips_since, slips }] }
 //   { action: 'save', user_id, status, detail, sync_state, events, full } -> { ok: true }
 //   { action: 'flock', user_id, results, cleaned } -> { ok: true }
 //
 // FLOCK (fase 16): `flock` dice qué citas de FLOCK debe tener cada calendario
 // desde hoy (script 1.2+; los anteriores lo ignoran). El script las crea, mueve
 // o borra y con 'flock' informa el id de cada cita y las que la persona borró.
+// Fase 17 (script 1.3+): también los Slips (trabajo registrado), como citas en
+// Libre; sus resultados vienen con slip_id en vez de block_id.
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 
@@ -119,10 +121,11 @@ Deno.serve(async (req) => {
       if (typeof body.user_id !== 'string' || !UUID_PATTERN.test(body.user_id)) throw new HttpError(400, 'Usuario no válido.')
       const results = body.results ?? []
       if (!Array.isArray(results) || results.length > MAX_FLOCK_RESULTS) throw new HttpError(400, 'Resultados no válidos.')
+      const validId = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0
       const clean = results
-        .filter((r) => r && Number.isSafeInteger(r.block_id) && r.block_id > 0)
+        .filter((r) => r && (validId(r.block_id) || validId(r.slip_id)))
         .map((r) => ({
-          block_id: r.block_id,
+          ...(validId(r.block_id) ? { block_id: r.block_id } : { slip_id: r.slip_id }),
           outlook_id: optionalText(r.outlook_id, 1000),
           removed: r.removed === true,
         }))
