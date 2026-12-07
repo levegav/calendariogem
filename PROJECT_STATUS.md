@@ -774,6 +774,12 @@ Decisiones de Luis: asunto "FLOCK · clave · título" (se guarda el título; la
 - Los bloques armados antes de la fase 16 no tenían título. Migración `20261208130000_flock_titulos.sql`: `flock_fill_titles` completa el título de los bloques propios de hoy en adelante que no lo tienen; la app la llama al tener las tareas de Jira (Tareas y calendario).
 - Pruebas: pgTAP 367 (4 nuevas), `npm run check` 269.
 
+## Ajuste del 07/12/2026: el título en Outlook sigue al de Jira (publicado)
+
+- Pedido de Luis: si se cambia el título de una tarea en Jira, la cita de Outlook conservaba el viejo hasta volver a planear el bloque.
+- Migración `20261208140000_flock_titulos_al_dia.sql`: `flock_fill_titles` ahora también actualiza los títulos que cambiaron (no solo los que faltan), en los bloques propios de hoy en adelante. Se llama cada vez que la app trae las tareas de Jira; el agente renombra la cita en el minuto siguiente.
+- Pruebas: pgTAP 368, `npm run check` 269.
+
 ## Lista de verificación de la entrega
 
 - [x] Fases 0 a 8 aprobadas: proyecto entregado (2026-11-17).

@@ -2,7 +2,7 @@
 -- día siguiente "incompleto", y lo que el agente escribe en Outlook.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(35);
+select plan(36);
 
 insert into auth.users (id, email, aud, role) values
   ('f8888888-8888-8888-8888-888888888888', 'po.piloto@calendariogem.local', 'authenticated', 'authenticated'),
@@ -220,17 +220,23 @@ select throws_ok(
   '42501', null, 'Ni cambia la cita de un bloque'
 );
 
--- Completar los títulos que faltan (bloques de antes de la fase 16)
+-- Títulos al día con Jira (los que faltan y los que cambiaron)
 select is(
   public.flock_fill_titles(jsonb_build_array(
     jsonb_build_object('task_key', 'OPS-1', 'task_title', '  Integración con año  '),
-    jsonb_build_object('task_key', 'OPS-5', 'task_title', 'Otro título'))),
-  1, 'Completa solo los bloques sin título'
+    jsonb_build_object('task_key', 'OPS-5', 'task_title', 'Título nuevo en Jira'))),
+  2, 'Completa el que faltaba y actualiza el que cambió'
 );
 select results_eq(
   $$select task_key, task_title from public.flock_plan_blocks order by start_at$$,
-  $$values ('OPS-1', 'Integración con año'), ('OPS-5', 'Nueva')$$,
-  'Pone el título que faltaba y no cambia los que ya tenían'
+  $$values ('OPS-1', 'Integración con año'), ('OPS-5', 'Título nuevo en Jira')$$,
+  'Los bloques quedan con el título actual'
+);
+select is(
+  public.flock_fill_titles(jsonb_build_array(
+    jsonb_build_object('task_key', 'OPS-1', 'task_title', 'Integración con año'),
+    jsonb_build_object('task_key', 'OPS-5', 'task_title', ''))),
+  0, 'Si nada cambió (o Jira no trae título) no toca nada'
 );
 select throws_ok(
   $$select public.flock_fill_titles('{}')$$,

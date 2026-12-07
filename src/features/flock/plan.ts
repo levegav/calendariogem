@@ -148,10 +148,10 @@ async function savePlan(
 }
 
 /**
- * Completa el título de los bloques propios (de hoy en adelante) que no lo
- * tienen, como los armados antes de la fase 16. El agente renombra su cita en Outlook.
+ * Pone en los bloques propios (de hoy en adelante) el título actual de cada
+ * tarea en Jira: los que faltan y los que cambiaron. El agente renombra su cita en Outlook.
  */
-export async function fillMissingTitles(tasks: JiraTask[]): Promise<void> {
+export async function syncTitles(tasks: JiraTask[]): Promise<void> {
   if (tasks.length === 0) return
   const { error } = await supabase.rpc('flock_fill_titles', {
     p_titles: tasks.slice(0, 300).map((t) => ({ task_key: t.key, task_title: t.summary })),
@@ -174,7 +174,7 @@ const toKept = (b: PlanBlock): KeptBlock => ({
  */
 export async function ensureTodayPlan(tasks: JiraTask[], userId: string, now = new Date()): Promise<boolean> {
   const today = todayKey(now)
-  const [day] = await Promise.all([getPlanDay(today), fillMissingTitles(tasks)])
+  const [day] = await Promise.all([getPlanDay(today), syncTitles(tasks)])
   if (day?.complete) return false
   const settings = await getSettings()
   if (!settings.workdays.includes(weekday(today))) return false
