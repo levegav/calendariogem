@@ -78,13 +78,30 @@
   box-shadow: 0 0 0 2px var(--jira);
 }
 
-.block[data-status='cumplido'] {
-  opacity: 0.7;
+/* Cumplido: el título se tacha. */
+.block[data-status='cumplido'] .title {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  color: var(--color-muted);
 }
 
-.block[data-status='no_cumplido'] .title {
-  text-decoration: line-through;
-  color: var(--color-muted);
+/* Etiqueta de las veces que no se cumplió. */
+.miss {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.miss[data-status='no_cumplido'] {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
 }
 
 .time {

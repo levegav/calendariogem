@@ -964,6 +964,26 @@ h2 {
   white-space: nowrap;
 }
 
+/* Veces que no se cumplió un bloque del plan de FLOCK. */
+.miss-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* Pendiente que ya falló antes: aviso en amarillo. */
+.miss-tag[data-status='planeado'] {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
 /* Etiqueta "Jira" (tareas en el calendario). */
 .jira-tag {
   display: inline-flex;

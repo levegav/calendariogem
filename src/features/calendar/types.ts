@@ -46,7 +46,7 @@ export interface CalendarEvent {
   /** Solo en las tareas de Jira (FLOCK): se ven el día que vencen, de solo lectura y sin guardarse. */
   jira?: JiraTask
   /** Solo en los bloques del plan del día de FLOCK (simulación; no está en Outlook). */
-  plan?: { block: PlanBlock; task: JiraTask | null }
+  plan?: { block: PlanBlock; task: JiraTask | null; /** "No cumplido · 2.ª vez", etc. */ miss: string | null }
 }
 
 export interface OutlookAttendee {

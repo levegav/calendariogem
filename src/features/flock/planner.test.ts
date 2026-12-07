@@ -3,6 +3,8 @@ import { fromCostaRica } from '../../lib/dates'
 import type { CalendarEvent } from '../calendar/types'
 import {
   businessDaysUntil,
+  countMisses,
+  missLabel,
   busyFromMeetings,
   DEFAULT_SETTINGS,
   describeScore,
@@ -230,6 +232,28 @@ describe('FLOCK: plan del día', () => {
     expect(plan.blocks.map((b) => [b.taskKey, b.start])).toEqual([['LEG-1', 600]])
   })
 
+  it('un bloque "no cumplido" ocupa su horario pero la tarea vuelve a competir', () => {
+    const plan = planDay({
+      date: MONDAY,
+      tasks: [tomorrowTop],
+      meetings: [],
+      settings: DEFAULT_SETTINGS,
+      from: 600,
+      kept: [{ taskKey: 'LIT-2', start: 540, minutes: 60, counts: false }],
+    })
+    expect(plan.blocks.map((b) => [b.taskKey, b.start])).toEqual([['LIT-2', 600]])
+    // Un "no cumplido" más tarde en el día sigue ocupando su espacio.
+    const later = planDay({
+      date: MONDAY,
+      tasks: [tomorrowTop],
+      meetings: [],
+      settings: DEFAULT_SETTINGS,
+      from: 600,
+      kept: [{ taskKey: 'LIT-2', start: 600, minutes: 60, counts: false }],
+    })
+    expect(later.blocks.map((b) => [b.taskKey, b.start])).toEqual([['LIT-2', 660]])
+  })
+
   it('no hay plan en días no laborales', () => {
     expect(planDay({ date: '2026-12-12', tasks: [noDate], meetings: [], settings: DEFAULT_SETTINGS, from: 480 })).toMatchObject({
       workday: false,
@@ -252,5 +276,29 @@ describe('FLOCK: horario', () => {
     expect(validateSettings({ ...DEFAULT_SETTINGS, lunch_start: 420, lunch_end: 480 })).toMatch(/dentro del horario/)
     expect(validateSettings({ ...DEFAULT_SETTINGS, lunch_start: 780, lunch_end: 720 })).toMatch(/terminar después/)
     expect(validateSettings({ ...DEFAULT_SETTINGS, lunch_start: null, lunch_end: null })).toBeNull()
+  })
+})
+
+describe('FLOCK: veces que no se cumplió', () => {
+  const missed = [
+    { id: 9, task_key: 'LIT-88', start_at: '2026-12-08T15:00:00Z' },
+    { id: 3, task_key: 'LIT-88', start_at: '2026-12-04T15:00:00Z' },
+    { id: 5, task_key: 'LEG-1', start_at: '2026-12-05T15:00:00Z' },
+  ]
+  const misses = countMisses(missed)
+
+  it('cuenta por tarea y numera cada vez en orden', () => {
+    expect(misses.byTask.get('LIT-88')).toBe(2)
+    expect(misses.byBlock.get(3)).toBe(1)
+    expect(misses.byBlock.get(9)).toBe(2)
+  })
+
+  it('etiqueta el bloque no cumplido con su número de vez y avisa en los pendientes', () => {
+    expect(missLabel({ id: 9, task_key: 'LIT-88', status: 'no_cumplido' }, misses)).toBe('No cumplido · 2.ª vez')
+    expect(missLabel({ id: 5, task_key: 'LEG-1', status: 'no_cumplido' }, misses)).toBe('No cumplido · 1.ª vez')
+    expect(missLabel({ id: 20, task_key: 'LIT-88', status: 'planeado' }, misses)).toBe('No se ha cumplido 2 veces')
+    expect(missLabel({ id: 21, task_key: 'LEG-1', status: 'planeado' }, misses)).toBe('No se ha cumplido 1 vez')
+    expect(missLabel({ id: 22, task_key: 'LIT-88', status: 'cumplido' }, misses)).toBeNull()
+    expect(missLabel({ id: 23, task_key: 'OPS-7', status: 'planeado' }, misses)).toBeNull()
   })
 })

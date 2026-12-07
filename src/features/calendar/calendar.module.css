@@ -1392,12 +1392,14 @@ button.dayHeader:hover .dayHeaderNumber[data-today='true'] {
   border-radius: 2px;
 }
 
-.block[data-plan='cumplido'] {
-  opacity: 0.6;
+.block[data-plan='cumplido'] .blockTitle {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
 }
 
-.block[data-plan='no_cumplido'] .blockTitle {
-  text-decoration: line-through;
+.blockTime :global(.miss-tag) {
+  font-size: 0.64rem;
+  line-height: 1.35;
 }
 
 .blockTime :global(.plan-tag) {

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeAuth, fakeProfile, renderWithAuth } from '../../test/fakeAuth'
 import { listCategories } from '../categories/api'
 import { fetchTasks, type TasksResult } from '../flock/api'
-import { ensureTodayPlan, listPlanBlocks, setBlockStatus, type PlanBlock } from '../flock/plan'
+import { ensureTodayPlan, listMissedBlocks, listPlanBlocks, setBlockStatus, type PlanBlock } from '../flock/plan'
 import { deleteReminder, leaveReminder, listCalendarReminders, listPeople, saveReminder, searchReminders, setMyAlerts } from './api'
 import { CalendarPage } from './CalendarPage'
 import {
@@ -32,6 +32,7 @@ vi.mock('../flock/api', async (importOriginal) => ({
 }))
 vi.mock('../flock/plan', () => ({
   ensureTodayPlan: vi.fn(),
+  listMissedBlocks: vi.fn(),
   listPlanBlocks: vi.fn(),
   setBlockStatus: vi.fn(),
 }))
@@ -117,6 +118,7 @@ beforeEach(() => {
   vi.mocked(ensureTodayPlan).mockReset().mockResolvedValue(false)
   vi.mocked(listPlanBlocks).mockReset().mockResolvedValue(planBlocks)
   vi.mocked(setBlockStatus).mockReset().mockResolvedValue(undefined)
+  vi.mocked(listMissedBlocks).mockReset().mockResolvedValue([])
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 
@@ -754,6 +756,20 @@ describe('CalendarPage', () => {
         'data-plan',
         'cumplido',
       )
+    })
+
+    it('al marcar "No cumplido" muestra qué vez es', async () => {
+      vi.mocked(listMissedBlocks).mockResolvedValue([{ id: 3, task_key: 'IP-2', start_at: '2026-11-13T15:00:00Z' }])
+      renderFlock('/?vista=dia&fecha=2026-11-16')
+      const block = await screen.findByRole('button', { name: /IP-2 · Test proyecto, .*Plan FLOCK/ })
+      expect(within(block).getByText('No se ha cumplido 1 vez')).toBeInTheDocument()
+      await userEvent.click(block)
+      const dialog = screen.getByRole('dialog', { name: 'Test proyecto' })
+      await userEvent.click(within(dialog).getByRole('button', { name: 'No cumplido' }))
+      expect(setBlockStatus).toHaveBeenCalledWith(7, 'no_cumplido')
+      expect(within(dialog).getByText('No cumplido · 2.ª vez')).toBeInTheDocument()
+      await userEvent.keyboard('{Escape}')
+      expect(within(screen.getByRole('button', { name: /IP-2 · Test proyecto, .*Plan FLOCK/ })).getByText('No cumplido · 2.ª vez')).toBeInTheDocument()
     })
 
     it('se ocultan con el filtro "Plan FLOCK"', async () => {

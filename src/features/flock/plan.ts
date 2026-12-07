@@ -64,6 +64,17 @@ export async function listPlanBlocks(from: DateKey, to: DateKey): Promise<PlanBl
   return data as PlanBlock[]
 }
 
+/** Bloques propios marcados "no cumplido" (el último año), para contar las veces por tarea. */
+export async function listMissedBlocks(): Promise<Pick<PlanBlock, 'id' | 'task_key' | 'start_at'>[]> {
+  const { data, error } = await supabase
+    .from('flock_plan_blocks')
+    .select('id, task_key, start_at')
+    .eq('status', 'no_cumplido')
+    .order('start_at')
+  if (error) throw error
+  return data
+}
+
 export async function setBlockStatus(id: number, status: BlockStatus): Promise<void> {
   const { error } = await supabase.from('flock_plan_blocks').update({ status }).eq('id', id)
   if (error) throw error
@@ -124,7 +135,12 @@ export async function recalculateToday(tasks: JiraTask[], userId: string, now = 
   const cutoff = Date.parse(fromCostaRica(today, from))
   const kept = existing
     .filter((b) => Date.parse(b.start_at) < cutoff || b.status !== 'planeado')
-    .map((b) => ({ taskKey: b.task_key, start: toCostaRica(b.start_at).minutes, minutes: b.minutes }))
+    .map((b) => ({
+      taskKey: b.task_key,
+      start: toCostaRica(b.start_at).minutes,
+      minutes: b.minutes,
+      counts: b.status !== 'no_cumplido',
+    }))
   const plan = planDay({ date: today, tasks, meetings, settings, from, kept })
   await savePlan(today, plan.blocks, from)
   return plan

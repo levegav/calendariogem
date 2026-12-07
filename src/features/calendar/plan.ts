@@ -1,4 +1,5 @@
 import type { PlanBlock } from '../flock/plan'
+import { missLabel, type countMisses } from '../flock/planner'
 import type { JiraTask } from '../flock/tasks'
 import { JIRA_COLOR } from './jira'
 import type { CalendarEvent, Person } from './types'
@@ -19,7 +20,12 @@ export const PLAN_CATEGORY: CalendarEvent['category'] = {
 const ID_BASE = -2_000_000_000
 
 /** Bloques del plan como eventos con hora (el título de la tarea viene de Jira en vivo, si está). */
-export function planBlocksToEvents(blocks: PlanBlock[], tasks: JiraTask[], owner: Person): CalendarEvent[] {
+export function planBlocksToEvents(
+  blocks: PlanBlock[],
+  tasks: JiraTask[],
+  owner: Person,
+  misses: ReturnType<typeof countMisses> = { byTask: new Map(), byBlock: new Map() },
+): CalendarEvent[] {
   const byKey = new Map(tasks.map((t) => [t.key, t]))
   return blocks.map((block) => {
     const task = byKey.get(block.task_key) ?? null
@@ -37,7 +43,7 @@ export function planBlocksToEvents(blocks: PlanBlock[], tasks: JiraTask[], owner
       is_general: false,
       participants: [],
       my_alerts: [],
-      plan: { block, task },
+      plan: { block, task, miss: missLabel(block, misses) },
     }
   })
 }

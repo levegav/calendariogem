@@ -11,6 +11,7 @@
  */
 import { daysBetween, MINUTES_PER_DAY, toCostaRica, weekday, addDays, type DateKey } from '../../lib/dates'
 import type { CalendarEvent } from '../calendar/types'
+import type { PlanBlock } from './plan'
 import type { JiraTask } from './tasks'
 
 export interface FlockSettings {
@@ -190,6 +191,11 @@ export interface KeptBlock {
   taskKey: string
   start: number
   minutes: number
+  /**
+   * false = "no cumplido": su horario sigue ocupado, pero no cuenta como avance
+   * de la tarea, así que la tarea vuelve a competir por un espacio.
+   */
+  counts?: boolean
 }
 
 export interface PlannedBlock {
@@ -246,12 +252,13 @@ export function planDay({ date, tasks, meetings, settings, from, kept = [] }: Pl
   const windows = freeWindows(settings, [...busy, ...keptIntervals], from)
   const freeMinutes = totalMinutes(windows)
   // Lo ya planeado desde `from` cuenta contra lo que se puede planificar.
-  const keptAfter = kept.filter((k) => k.start >= from).reduce((sum, k) => sum + k.minutes, 0)
+  const counted = kept.filter((k) => k.counts !== false)
+  const keptAfter = counted.filter((k) => k.start >= from).reduce((sum, k) => sum + k.minutes, 0)
   const budgetMinutes = Math.max(0, plannable(freeMinutes + keptAfter, settings) - keptAfter)
 
   const scored = tasks
     .map((task) => {
-      const keptOfTask = kept.filter((k) => k.taskKey === task.key)
+      const keptOfTask = counted.filter((k) => k.taskKey === task.key)
       const estimate = task.estimateMinutes ?? settings.block_minutes
       return {
         task,
@@ -291,9 +298,44 @@ export function planDay({ date, tasks, meetings, settings, from, kept = [] }: Pl
 
   blocks.sort((a, b) => a.start - b.start)
   const pending = scored
-    .filter((s) => s.need > 0 && !blocks.some((b) => b.taskKey === s.task.key) && !kept.some((k) => k.taskKey === s.task.key))
+    .filter((s) => s.need > 0 && !blocks.some((b) => b.taskKey === s.task.key) && !counted.some((k) => k.taskKey === s.task.key))
     .map((s) => ({ task: s.task, score: s.score, minutes: s.need }))
   return { workday: true, dayOff: false, freeMinutes, budgetMinutes, blocks, pending }
+}
+
+// ---------------------------------------------------------------------------
+// Veces que no se cumplió
+// ---------------------------------------------------------------------------
+
+/**
+ * Veces que no se cumplió cada tarea, y en qué número de vez quedó cada bloque
+ * marcado "no cumplido" (1 = la primera vez, 2 = la segunda…).
+ */
+export function countMisses(missed: Pick<PlanBlock, 'id' | 'task_key' | 'start_at'>[]): {
+  byTask: Map<string, number>
+  byBlock: Map<number, number>
+} {
+  const byTask = new Map<string, number>()
+  const byBlock = new Map<number, number>()
+  for (const block of [...missed].sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at) || a.id - b.id)) {
+    const count = (byTask.get(block.task_key) ?? 0) + 1
+    byTask.set(block.task_key, count)
+    byBlock.set(block.id, count)
+  }
+  return { byTask, byBlock }
+}
+
+/** "No cumplido · 2.ª vez" en el bloque marcado; "No se ha cumplido 2 veces" en uno pendiente. */
+export function missLabel(block: Pick<PlanBlock, 'id' | 'task_key' | 'status'>, misses: ReturnType<typeof countMisses>): string | null {
+  if (block.status === 'no_cumplido') {
+    const n = misses.byBlock.get(block.id) ?? 1
+    return `No cumplido · ${n}.ª vez`
+  }
+  if (block.status === 'planeado') {
+    const n = misses.byTask.get(block.task_key) ?? 0
+    if (n > 0) return `No se ha cumplido ${n === 1 ? '1 vez' : `${n} veces`}`
+  }
+  return null
 }
 
 /** "1 h 30 min", "45 min", "2 h". */

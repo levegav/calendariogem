@@ -20,7 +20,8 @@ import { toSpanishMessage } from '../../lib/errors'
 import { useAuth } from '../auth/AuthContext'
 import { listCategories, type Category } from '../categories/api'
 import { fetchTasks } from '../flock/api'
-import { ensureTodayPlan, listPlanBlocks, setBlockStatus, type PlanBlock } from '../flock/plan'
+import { ensureTodayPlan, listMissedBlocks, listPlanBlocks, setBlockStatus, type PlanBlock } from '../flock/plan'
+import { countMisses, missLabel } from '../flock/planner'
 import type { JiraTask } from '../flock/tasks'
 import { useNotifications } from '../notifications/NotificationsContext'
 import {
@@ -175,6 +176,8 @@ export function CalendarPage() {
   const [jiraTasks, setJiraTasks] = useState<JiraTask[] | null>(null)
   /** Bloques del plan del día de FLOCK del período (solo en Día y Semana). */
   const [planBlocks, setPlanBlocks] = useState<PlanBlock[]>([])
+  /** Bloques "no cumplido" del último año, para contar las veces por tarea. */
+  const [missed, setMissed] = useState<Awaited<ReturnType<typeof listMissedBlocks>>>([])
   /** Sube cuando se crea el plan de hoy, para volver a leer los bloques. */
   const [planVersion, setPlanVersion] = useState(0)
   const [categories, setCategories] = useState<Category[]>([])
@@ -217,8 +220,8 @@ export function CalendarPage() {
   // El plan (bloques con hora) se ve en Día y Semana.
   const showsPlan = usesFlock && (view === 'dia' || view === 'semana')
   const visiblePlan = useMemo(
-    () => (showsPlan && showsOwn ? planBlocksToEvents(planBlocks, jiraTasks ?? [], me) : []),
-    [showsPlan, showsOwn, planBlocks, jiraTasks, me],
+    () => (showsPlan && showsOwn ? planBlocksToEvents(planBlocks, jiraTasks ?? [], me, countMisses(missed)) : []),
+    [showsPlan, showsOwn, planBlocks, jiraTasks, me, missed],
   )
 
   function changeVisible(ids: string[]) {
@@ -305,8 +308,12 @@ export function CalendarPage() {
   useEffect(() => {
     if (!showsPlan) return
     let cancelled = false
-    listPlanBlocks(range.from, range.to).then(
-      (blocks) => !cancelled && setPlanBlocks(blocks),
+    Promise.all([listPlanBlocks(range.from, range.to), listMissedBlocks().catch(() => [])]).then(
+      ([blocks, misses]) => {
+        if (cancelled) return
+        setPlanBlocks(blocks)
+        setMissed(misses)
+      },
       () => !cancelled && setPlanBlocks([]),
     )
     return () => {
@@ -601,8 +608,19 @@ export function CalendarPage() {
             const block = dialog.event.plan!.block
             await setBlockStatus(block.id, status)
             const updated = { ...block, status }
+            const nextMissed =
+              status === 'no_cumplido'
+                ? [...missed.filter((m) => m.id !== block.id), { id: block.id, task_key: block.task_key, start_at: block.start_at }]
+                : missed.filter((m) => m.id !== block.id)
             setPlanBlocks((prev) => prev.map((b) => (b.id === block.id ? updated : b)))
-            setDialog({ type: 'details', event: { ...dialog.event, plan: { ...dialog.event.plan!, block: updated } } })
+            setMissed(nextMissed)
+            setDialog({
+              type: 'details',
+              event: {
+                ...dialog.event,
+                plan: { ...dialog.event.plan!, block: updated, miss: missLabel(updated, countMisses(nextMissed)) },
+              },
+            })
           }}
         />
       )}

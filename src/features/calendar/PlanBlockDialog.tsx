@@ -24,7 +24,7 @@ export function PlanBlockDialog({
   onClose: () => void
   onMark: (status: BlockStatus) => Promise<void>
 }) {
-  const { block, task } = event.plan!
+  const { block, task, miss } = event.plan!
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const start = toCostaRica(block.start_at).minutes
@@ -83,6 +83,11 @@ export function PlanBlockDialog({
         <div className={styles.meta}>
           <span className="plan-tag">Plan FLOCK</span>
           <span className="badge">{block.task_key}</span>
+          {miss && (
+            <span className="miss-tag" data-status={block.status}>
+              {miss}
+            </span>
+          )}
         </div>
 
         <dl className={styles.details}>

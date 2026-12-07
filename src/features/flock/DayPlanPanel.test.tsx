@@ -9,6 +9,7 @@ import {
   getPlanDay,
   getSettings,
   listDayMeetings,
+  listMissedBlocks,
   listPlanBlocks,
   recalculateToday,
   saveSettings,
@@ -29,6 +30,7 @@ vi.mock('./plan', () => ({
   getPlanDay: vi.fn(),
   getSettings: vi.fn(),
   listDayMeetings: vi.fn(),
+  listMissedBlocks: vi.fn(),
   listPlanBlocks: vi.fn(),
   recalculateToday: vi.fn(),
   saveSettings: vi.fn(),
@@ -99,6 +101,7 @@ beforeEach(() => {
   vi.mocked(getSettings).mockReset().mockResolvedValue(everyDay)
   vi.mocked(listPlanBlocks).mockReset().mockResolvedValue([block(1, 'LEG-1', 480, 65), block(2, 'LIT-9', 540, 30)])
   vi.mocked(listDayMeetings).mockReset().mockResolvedValue([])
+  vi.mocked(listMissedBlocks).mockReset().mockResolvedValue([])
   vi.mocked(getPlanDay).mockReset().mockResolvedValue({ created_at: '2026-12-07T14:05:00Z', recalculated_at: null })
   vi.mocked(recalculateToday).mockReset()
   vi.mocked(saveSettings).mockReset().mockResolvedValue(undefined)
@@ -125,6 +128,19 @@ describe('Plan del día (FLOCK)', () => {
     const pending = screen.getByRole('region', { name: 'Para otros días' })
     expect(within(pending).getByText('Pagar patentes')).toBeInTheDocument()
     expect(within(pending).queryByText('Revisar contrato')).not.toBeInTheDocument()
+  })
+
+  it('cuenta las veces que una tarea no se cumplió', async () => {
+    // LEG-1 ya no se cumplió una vez otro día.
+    vi.mocked(listMissedBlocks).mockResolvedValue([{ id: 99, task_key: 'LEG-1', start_at: '2026-01-05T15:00:00Z' }])
+    renderPlan()
+    const item = (await screen.findByText('Revisar contrato')).closest('li')!
+    expect(within(item).getByText('No se ha cumplido 1 vez')).toBeInTheDocument()
+    await userEvent.click(within(item).getByRole('button', { name: 'No cumplido' }))
+    expect(setBlockStatus).toHaveBeenCalledWith(1, 'no_cumplido')
+    expect(within(item).getByText('No cumplido · 2.ª vez')).toBeInTheDocument()
+    await userEvent.click(within(item).getByRole('button', { name: 'No cumplido' }))
+    expect(within(item).getByText('No se ha cumplido 1 vez')).toBeInTheDocument()
   })
 
   it('marca un bloque como cumplido y lo puede desmarcar', async () => {

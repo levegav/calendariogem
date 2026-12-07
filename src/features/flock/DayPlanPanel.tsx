@@ -11,6 +11,7 @@ import {
   getPlanDay,
   getSettings,
   listDayMeetings,
+  listMissedBlocks,
   listPlanBlocks,
   recalculateToday,
   setBlockStatus,
@@ -19,6 +20,8 @@ import {
 } from './plan'
 import {
   busyFromMeetings,
+  countMisses,
+  missLabel,
   describeScore,
   formatDuration,
   freeWindows,
@@ -37,6 +40,8 @@ interface Loaded {
   blocks: PlanBlock[]
   meetings: CalendarEvent[]
   day: { created_at: string; recalculated_at: string | null } | null
+  /** Bloques "no cumplido" del último año (para contar las veces por tarea). */
+  missed: Awaited<ReturnType<typeof listMissedBlocks>>
 }
 
 /**
@@ -57,13 +62,14 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
   const load = useCallback(async () => {
     // Con las tareas a mano, la primera vez del día se calcula y se congela el plan.
     if (tasks) await ensureTodayPlan(tasks, userId)
-    const [settings, blocks, meetings, day] = await Promise.all([
+    const [settings, blocks, meetings, day, missed] = await Promise.all([
       getSettings(),
       listPlanBlocks(today, addDays(today, 1)),
       listDayMeetings(userId, today),
       getPlanDay(today),
+      listMissedBlocks(),
     ])
-    return { settings, blocks, meetings, day }
+    return { settings, blocks, meetings, day, missed }
   }, [tasks, userId, today])
 
   useEffect(() => {
@@ -103,8 +109,16 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
     const next = block.status === status ? 'planeado' : status
     try {
       await setBlockStatus(block.id, next)
-      setLoaded((prev) =>
-        prev && { ...prev, blocks: prev.blocks.map((b) => (b.id === block.id ? { ...b, status: next } : b)) },
+      setLoaded(
+        (prev) =>
+          prev && {
+            ...prev,
+            blocks: prev.blocks.map((b) => (b.id === block.id ? { ...b, status: next } : b)),
+            missed:
+              next === 'no_cumplido'
+                ? [...prev.missed, { id: block.id, task_key: block.task_key, start_at: block.start_at }]
+                : prev.missed.filter((m) => m.id !== block.id),
+          },
       )
     } catch (err) {
       setError(toSpanishMessage(err))
@@ -120,7 +134,8 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
   }
   if (!loaded) return <p className="page-loading">Armando el plan del día…</p>
 
-  const { settings, blocks, meetings, day } = loaded
+  const { settings, blocks, meetings, day, missed } = loaded
+  const misses = countMisses(missed)
   const workday = settings.workdays.includes(weekday(today))
   const { busy, dayOff } = busyFromMeetings(meetings, today)
   const freeMinutes = totalMinutes(freeWindows(settings, busy, settings.work_start))
@@ -245,6 +260,11 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
                       <div className={styles.meta}>
                         <span className={styles.key}>{block.task_key}</span>
                         {current && <span className="badge">Ahora</span>}
+                        {missLabel(block, misses) && (
+                          <span className={styles.miss} data-status={block.status}>
+                            {missLabel(block, misses)}
+                          </span>
+                        )}
                         {task && <span>{task.project.name}</span>}
                       </div>
                       {task ? (
