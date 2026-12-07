@@ -4,6 +4,7 @@ import { addDays, formatLongDate, formatTime, toCostaRica, todayKey, weekday } f
 import { toSpanishMessage } from '../../lib/errors'
 import { useNowMinutes } from '../../lib/useNowMinutes'
 import type { CalendarEvent } from '../calendar/types'
+import { addConfirmed, readConfirmed } from './confirmed'
 import styles from './DayPlanPanel.module.css'
 import { FlockSettingsDialog } from './FlockSettingsDialog'
 import {
@@ -56,6 +57,8 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
   const [error, setError] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  /** Bloques inactivos que luego se confirmaron con "Sí se cumplió". */
+  const [confirmed, setConfirmed] = useState(() => readConfirmed(userId))
   const [editing, setEditing] = useState(false)
   const [showAllPending, setShowAllPending] = useState(false)
   const now = useNowMinutes().minutes
@@ -113,6 +116,7 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
       // Un bloque inactivo que al final sí se cumplió: avisa si Recalcular ya le había dado otro espacio.
       const wasMissed = block.status === 'no_cumplido' && next === 'cumplido'
       setNotice(wasMissed && loaded && hasLaterPlannedBlock(loaded.blocks, block) ? LATER_BLOCK_NOTICE : null)
+      if (wasMissed) setConfirmed(addConfirmed(userId, block.id))
       setLoaded(
         (prev) =>
           prev && {
@@ -284,6 +288,20 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
                         >
                           Sí se cumplió
                         </button>
+                      ) : confirmed.has(block.id) ? (
+                        // Se cumplió al final: en vez de marcarlo otra vez, se ofrece liberar el otro bloque.
+                        hasLaterPlannedBlock(blocks, block) && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => void recalculate()}
+                            disabled={working || !tasks}
+                            title="Libera el otro bloque que se había dado a esta tarea"
+                          >
+                            <Icon name="refresh" size={16} />
+                            Recalcular
+                          </button>
+                        )
                       ) : (
                         <>
                           <button

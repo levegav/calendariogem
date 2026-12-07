@@ -20,18 +20,35 @@ export function PlanBlockDialog({
   onClose,
   onMark,
   hasLaterBlock = false,
+  confirmed = false,
+  onRecalculate,
 }: {
   event: CalendarEvent
   onClose: () => void
   onMark: (status: BlockStatus) => Promise<void>
   /** La tarea ya tiene otro bloque pendiente más tarde (el que creó Recalcular). */
   hasLaterBlock?: boolean
+  /** Estaba inactivo ("no cumplido") y se confirmó con "Sí se cumplió". */
+  confirmed?: boolean
+  /** Recalcula el resto de hoy (solo si se puede: plan de hoy y tareas de Jira a mano). */
+  onRecalculate?: () => Promise<void>
 }) {
   const { block, task, miss } = event.plan!
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const start = toCostaRica(block.start_at).minutes
+
+  async function recalculate() {
+    setSaving(true)
+    setError(null)
+    try {
+      await onRecalculate!()
+    } catch (err) {
+      setError(toSpanishMessage(err))
+      setSaving(false)
+    }
+  }
 
   async function mark(status: BlockStatus) {
     setSaving(true)
@@ -58,6 +75,13 @@ export function PlanBlockDialog({
             <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => void mark('cumplido')}>
               Sí se cumplió
             </button>
+          ) : confirmed ? (
+            hasLaterBlock &&
+            onRecalculate && (
+              <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => void recalculate()}>
+                Recalcular
+              </button>
+            )
           ) : (
             <>
               <button

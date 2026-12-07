@@ -95,6 +95,7 @@ function renderPlan() {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   vi.mocked(getJiraConnection).mockReset().mockResolvedValue(connection)
   vi.mocked(fetchTasks).mockReset().mockResolvedValue(result)
   vi.mocked(ensureTodayPlan).mockReset().mockResolvedValue(true)
@@ -144,7 +145,10 @@ describe('Plan del día (FLOCK)', () => {
     await userEvent.click(within(item).getByRole('button', { name: 'Sí se cumplió' }))
     expect(setBlockStatus).toHaveBeenLastCalledWith(1, 'cumplido')
     expect(within(item).queryByText(/No cumplido ·/)).not.toBeInTheDocument()
-    expect(within(item).getByRole('button', { name: 'Cumplido' })).toHaveAttribute('aria-pressed', 'true')
+    // Ya confirmado: no vuelve a ofrecer Cumplido / No cumplido (y sin otro bloque, tampoco Recalcular).
+    expect(within(item).queryByRole('button', { name: 'Cumplido' })).not.toBeInTheDocument()
+    expect(within(item).queryByRole('button', { name: 'No cumplido' })).not.toBeInTheDocument()
+    expect(within(item).queryByRole('button', { name: /Recalcular/ })).not.toBeInTheDocument()
   })
 
   it('si un bloque inactivo sí se cumplió y la tarea ya tenía otro más tarde, lo avisa', async () => {
@@ -157,6 +161,11 @@ describe('Plan del día (FLOCK)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Sí se cumplió' }))
     expect(setBlockStatus).toHaveBeenCalledWith(1, 'cumplido')
     expect(await screen.findByRole('status')).toHaveTextContent('Esta tarea ya tiene otro bloque más tarde')
+    // En ese bloque, en vez de Cumplido / No cumplido, aparece Recalcular.
+    const item = screen.getAllByRole('listitem').find((li) => li.textContent?.includes('8:00 a. m.'))!
+    expect(within(item).queryByRole('button', { name: 'Cumplido' })).not.toBeInTheDocument()
+    await userEvent.click(within(item).getByRole('button', { name: /Recalcular/ }))
+    expect(recalculateToday).toHaveBeenCalledWith(result.tasks, profile.id)
   })
 
   it('marca un bloque como cumplido y lo puede desmarcar', async () => {

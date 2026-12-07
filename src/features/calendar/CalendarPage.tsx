@@ -20,7 +20,15 @@ import { toSpanishMessage } from '../../lib/errors'
 import { useAuth } from '../auth/AuthContext'
 import { listCategories, type Category } from '../categories/api'
 import { fetchTasks } from '../flock/api'
-import { ensureTodayPlan, listMissedBlocks, listPlanBlocks, setBlockStatus, type PlanBlock } from '../flock/plan'
+import { addConfirmed, readConfirmed } from '../flock/confirmed'
+import {
+  ensureTodayPlan,
+  listMissedBlocks,
+  listPlanBlocks,
+  recalculateToday,
+  setBlockStatus,
+  type PlanBlock,
+} from '../flock/plan'
 import { countMisses, hasLaterPlannedBlock, missLabel } from '../flock/planner'
 import type { JiraTask } from '../flock/tasks'
 import { useNotifications } from '../notifications/NotificationsContext'
@@ -178,6 +186,8 @@ export function CalendarPage() {
   const [planBlocks, setPlanBlocks] = useState<PlanBlock[]>([])
   /** Bloques "no cumplido" del último año, para contar las veces por tarea. */
   const [missed, setMissed] = useState<Awaited<ReturnType<typeof listMissedBlocks>>>([])
+  /** Bloques inactivos que luego se confirmaron con "Sí se cumplió" (ofrecen Recalcular). */
+  const [confirmed, setConfirmed] = useState(() => readConfirmed(userId))
   /** Sube cuando se crea el plan de hoy, para volver a leer los bloques. */
   const [planVersion, setPlanVersion] = useState(0)
   const [categories, setCategories] = useState<Category[]>([])
@@ -604,10 +614,22 @@ export function CalendarPage() {
         <PlanBlockDialog
           event={dialog.event}
           hasLaterBlock={hasLaterPlannedBlock(planBlocks, dialog.event.plan.block)}
+          confirmed={confirmed.has(dialog.event.plan.block.id)}
+          onRecalculate={
+            jiraTasks && dialog.event.plan.block.plan_date === today
+              ? async () => {
+                  await recalculateToday(jiraTasks, userId)
+                  setDialog(null)
+                  setNotice('Plan recalculado.')
+                  setPlanVersion((v) => v + 1)
+                }
+              : undefined
+          }
           onClose={() => setDialog(null)}
           onMark={async (status) => {
             const block = dialog.event.plan!.block
             await setBlockStatus(block.id, status)
+            if (block.status === 'no_cumplido' && status === 'cumplido') setConfirmed(addConfirmed(userId, block.id))
             const updated = { ...block, status }
             const nextMissed =
               status === 'no_cumplido'

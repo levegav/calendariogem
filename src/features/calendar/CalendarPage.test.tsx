@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeAuth, fakeProfile, renderWithAuth } from '../../test/fakeAuth'
 import { listCategories } from '../categories/api'
 import { fetchTasks, type TasksResult } from '../flock/api'
-import { ensureTodayPlan, listMissedBlocks, listPlanBlocks, setBlockStatus, type PlanBlock } from '../flock/plan'
+import { ensureTodayPlan, listMissedBlocks, listPlanBlocks, recalculateToday, setBlockStatus, type PlanBlock } from '../flock/plan'
 import { deleteReminder, leaveReminder, listCalendarReminders, listPeople, saveReminder, searchReminders, setMyAlerts } from './api'
 import { CalendarPage } from './CalendarPage'
 import {
@@ -34,6 +34,7 @@ vi.mock('../flock/plan', () => ({
   ensureTodayPlan: vi.fn(),
   listMissedBlocks: vi.fn(),
   listPlanBlocks: vi.fn(),
+  recalculateToday: vi.fn(),
   setBlockStatus: vi.fn(),
 }))
 vi.mock('./outlook', async (importOriginal) => ({
@@ -119,6 +120,7 @@ beforeEach(() => {
   vi.mocked(listPlanBlocks).mockReset().mockResolvedValue(planBlocks)
   vi.mocked(setBlockStatus).mockReset().mockResolvedValue(undefined)
   vi.mocked(listMissedBlocks).mockReset().mockResolvedValue([])
+  vi.mocked(recalculateToday).mockReset()
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 
@@ -772,6 +774,26 @@ describe('CalendarPage', () => {
       expect(within(dialog).queryByRole('button', { name: 'Cumplido' })).not.toBeInTheDocument()
       await userEvent.keyboard('{Escape}')
       expect(within(screen.getByRole('button', { name: /IP-2 · Test proyecto, .*Plan FLOCK/ })).getByText('No cumplido · 2.ª vez')).toBeInTheDocument()
+    })
+
+    it('un bloque gris que sí se cumplió ofrece Recalcular en vez de Cumplido / No cumplido', async () => {
+      localStorage.clear()
+      vi.mocked(listPlanBlocks).mockResolvedValue([
+        { ...planBlocks[0], status: 'no_cumplido' },
+        planBlock(9, 'IP-2', '2026-11-16T15:00:00-06:00'),
+      ])
+      vi.mocked(listMissedBlocks).mockResolvedValue([{ id: 7, task_key: 'IP-2', start_at: planBlocks[0].start_at }])
+      renderFlock('/?vista=dia&fecha=2026-11-16')
+      const gray = await screen.findByRole('button', { name: /IP-2 · Test proyecto, 1:00.*Plan FLOCK/ })
+      expect(gray).toHaveAttribute('data-plan', 'no_cumplido')
+      await userEvent.click(gray)
+      const dialog = screen.getByRole('dialog', { name: 'Test proyecto' })
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Sí se cumplió' }))
+      expect(setBlockStatus).toHaveBeenCalledWith(7, 'cumplido')
+      expect(within(dialog).queryByRole('button', { name: 'No cumplido' })).not.toBeInTheDocument()
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Recalcular' }))
+      expect(recalculateToday).toHaveBeenCalledWith(jiraResult.tasks, 'yo')
+      expect(await screen.findByText('Plan recalculado.')).toBeInTheDocument()
     })
 
     it('se ocultan con el filtro "Plan FLOCK"', async () => {
