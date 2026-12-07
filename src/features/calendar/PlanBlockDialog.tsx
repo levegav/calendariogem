@@ -76,21 +76,11 @@ export function PlanBlockDialog({
               Sí se cumplió
             </button>
           ) : block.status === 'cumplido' && confirmed ? (
-            <>
-              {onRecalculate && (
-                <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => void recalculate()}>
-                  Recalcular
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={saving}
-                onClick={() => void mark('no_cumplido')}
-              >
-                No cumplido
+            onRecalculate && (
+              <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => void recalculate()}>
+                Recalcular
               </button>
-            </>
+            )
           ) : (
             <>
               <button

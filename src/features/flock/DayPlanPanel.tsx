@@ -290,25 +290,14 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
                           Sí se cumplió
                         </button>
                       ) : block.status === 'cumplido' && confirmed.has(block.id) ? (
-                        // Se cumplió al final: se ofrece rehacer el resto del día, o regresarlo a gris si fue un error.
-                        <>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => void recalculate()}
-                            disabled={working || !tasks}
-                          >
-                            <Icon name="refresh" size={16} />
-                            Recalcular
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => void mark(block, 'no_cumplido')}
-                          >
-                            No cumplido
-                          </button>
-                        </>
+                        // Se cumplió al final: solo se puede regresar a gris si fue un error (Recalcular está arriba).
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => void mark(block, 'no_cumplido')}
+                        >
+                          No cumplido
+                        </button>
                       ) : (
                         <>
                           <button

@@ -776,7 +776,7 @@ describe('CalendarPage', () => {
       expect(within(screen.getByRole('button', { name: /IP-2 · Test proyecto, .*Plan FLOCK/ })).getByText('No cumplido · 2.ª vez')).toBeInTheDocument()
     })
 
-    it('un bloque gris que sí se cumplió ofrece Recalcular (aunque la tarea no tenga otro bloque) y No cumplido', async () => {
+    it('un bloque gris que sí se cumplió ofrece solo Recalcular (aunque la tarea no tenga otro bloque)', async () => {
       localStorage.clear()
       vi.mocked(listPlanBlocks).mockResolvedValue([{ ...planBlocks[0], status: 'no_cumplido' }])
       vi.mocked(listMissedBlocks).mockResolvedValue([{ id: 7, task_key: 'IP-2', start_at: planBlocks[0].start_at }])
@@ -787,11 +787,9 @@ describe('CalendarPage', () => {
       const dialog = screen.getByRole('dialog', { name: 'Test proyecto' })
       await userEvent.click(within(dialog).getByRole('button', { name: 'Sí se cumplió' }))
       expect(setBlockStatus).toHaveBeenCalledWith(7, 'cumplido')
+      // En el calendario solo quedan Recalcular y Abrir en Jira (corregir un error se hace en Tareas).
       expect(within(dialog).queryByRole('button', { name: 'Cumplido' })).not.toBeInTheDocument()
-      // Si fue un error, "No cumplido" lo regresa a gris.
-      await userEvent.click(within(dialog).getByRole('button', { name: 'No cumplido' }))
-      expect(setBlockStatus).toHaveBeenLastCalledWith(7, 'no_cumplido')
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Sí se cumplió' }))
+      expect(within(dialog).queryByRole('button', { name: 'No cumplido' })).not.toBeInTheDocument()
       await userEvent.click(within(dialog).getByRole('button', { name: 'Recalcular' }))
       expect(recalculateToday).toHaveBeenCalledWith(jiraResult.tasks, 'yo')
       expect(await screen.findByText('Plan recalculado.')).toBeInTheDocument()
