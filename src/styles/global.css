@@ -933,14 +933,14 @@ h2 {
 }
 
 /* =============================================================================
-   FLOCK (Fase 14): tareas de Jira. Azul de Jira para distinguirlas.
+   FLOCK (Fase 14): tareas de Jira. Violeta, para no confundirlas con Outlook (azul).
    ========================================================================== */
 :root {
-  --jira: #0c66e4;
+  --jira: #7c3aed;
 }
 
 :root[data-theme='dark'] {
-  --jira: #579dff;
+  --jira: #a78bfa;
 }
 
 .badge-flock {

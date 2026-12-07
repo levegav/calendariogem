@@ -4,7 +4,7 @@ import type { CalendarEvent, Person } from './types'
 
 /** Nombre y color con que se muestran las tareas de Jira (FLOCK) en el calendario. */
 export const JIRA_NAME = 'Tarea de Jira'
-export const JIRA_COLOR = '#0c66e4'
+export const JIRA_COLOR = '#7c3aed'
 
 /** Categoría ficticia (no existe en la base): sirve para el punto de color y el filtro. */
 export const JIRA_CATEGORY: CalendarEvent['category'] = {
