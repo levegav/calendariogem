@@ -6,13 +6,16 @@
 //   No se guardan; solo el estado de la conexión, para mostrarlo en la app.
 // * Fase 17, lo único que escribe en Jira:
 //   - "slip_save" / "slip_delete": guarda o borra el Slip en la app y copia el
-//     registro de tiempo (worklog) en la tarea. El Slip manda: si Jira falla,
-//     queda guardado igual, con el error, y se puede reintentar.
+//     registro de tiempo (worklog) en la tarea; si tiene nota, también un
+//     comentario de la tarea (pestaña "Comments"). El Slip manda: si Jira
+//     falla, queda guardado igual, con el error, y se puede reintentar.
 //   - "close_task": pasa la tarea a un estado terminado (la app pide confirmar).
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import {
   basicAuth,
+  commentBody,
+  commentId,
   describeHttpError,
   describeWorklogError,
   KEY_PATTERN,
@@ -132,11 +135,13 @@ interface Slip {
   minutes: number
   note: string | null
   jira_worklog_id: string | null
+  jira_comment_id: string | null
   jira_error: string | null
   outlook_id: string | null
 }
 
-const SLIP_COLUMNS = 'id, block_id, task_key, task_title, start_at, minutes, note, jira_worklog_id, jira_error, outlook_id'
+const SLIP_COLUMNS =
+  'id, block_id, task_key, task_title, start_at, minutes, note, jira_worklog_id, jira_comment_id, jira_error, outlook_id'
 
 function optionalId(value: unknown): number | null {
   if (value === null || value === undefined) return null
@@ -155,6 +160,43 @@ function rpcError(error: { code?: string; message?: string }): Error {
 
 const worklogPath = (key: string, id?: string) =>
   `/rest/api/3/issue/${encodeURIComponent(key)}/worklog${id ? `/${encodeURIComponent(id)}` : ''}`
+
+const commentPath = (key: string, id?: string) =>
+  `/rest/api/3/issue/${encodeURIComponent(key)}/comment${id ? `/${encodeURIComponent(id)}` : ''}`
+
+async function removeComment(site: string, auth: string, key: string, id: string): Promise<void> {
+  try {
+    await jiraFetch(site, auth, commentPath(key, id), { method: 'DELETE' })
+  } catch (error) {
+    if (!(error instanceof JiraError) || error.httpStatus !== 404) throw error
+  }
+}
+
+/**
+ * El comentario con la nota: se crea, se edita o se borra (sin nota). Devuelve
+ * su id (null = sin comentario).
+ */
+async function pushComment(site: string, auth: string, slip: Slip, previous: Slip | null): Promise<string | null> {
+  const body = commentBody(slip.start_at, slip.minutes, slip.note)
+  const oldId = previous?.jira_comment_id ?? null
+  const sameTask = previous?.task_key === slip.task_key
+  if (!body) {
+    if (previous && oldId) await removeComment(site, auth, previous.task_key, oldId)
+    return null
+  }
+  if (previous && oldId && sameTask) {
+    try {
+      await jiraFetch(site, auth, commentPath(slip.task_key, oldId), { method: 'PUT', body: JSON.stringify(body) })
+      return oldId
+    } catch (error) {
+      // Lo borraron en Jira: se publica de nuevo.
+      if (!(error instanceof JiraError) || error.httpStatus !== 404) throw error
+    }
+  } else if (previous && oldId) {
+    await removeComment(site, auth, previous.task_key, oldId)
+  }
+  return commentId(await jiraFetch(site, auth, commentPath(slip.task_key), { method: 'POST', body: JSON.stringify(body) }))
+}
 
 async function removeWorklog(site: string, auth: string, key: string, id: string): Promise<void> {
   try {
@@ -229,9 +271,11 @@ async function saveSlip(
   const slip = saved as Slip
 
   let worklog = slip.jira_worklog_id
+  let comment = slip.jira_comment_id
   let jiraError: string | null = null
   try {
     worklog = await pushWorklog(site, auth, slip, previous)
+    comment = await pushComment(site, auth, slip, previous)
   } catch (error) {
     if (!(error instanceof JiraError)) throw error
     await reportToken(error)
@@ -242,9 +286,10 @@ async function saveSlip(
     p_slip_id: slip.id,
     p_worklog_id: worklog,
     p_error: jiraError,
+    p_comment_id: comment,
   })
   if (markError) throw markError
-  return { slip: { ...slip, jira_worklog_id: worklog, jira_error: jiraError } }
+  return { slip: { ...slip, jira_worklog_id: worklog, jira_comment_id: comment, jira_error: jiraError } }
 }
 
 async function deleteSlip(
@@ -261,15 +306,18 @@ async function deleteSlip(
   if (error) throw error
   const slip = (data as Slip[] | null)?.[0]
   if (!slip) return { deleted: false, jira_error: null }
-  if (!slip.jira_worklog_id) return { deleted: true, jira_error: null }
   try {
-    await removeWorklog(site, auth, slip.task_key, slip.jira_worklog_id)
+    if (slip.jira_worklog_id) await removeWorklog(site, auth, slip.task_key, slip.jira_worklog_id)
+    if (slip.jira_comment_id) await removeComment(site, auth, slip.task_key, slip.jira_comment_id)
     return { deleted: true, jira_error: null }
   } catch (error) {
     if (!(error instanceof JiraError)) throw error
     await reportToken(error)
-    // El Slip ya se borró en la app; el registro en Jira queda y se avisa.
-    return { deleted: true, jira_error: `${error.message} El registro de tiempo sigue en Jira: bórrelo allí.` }
+    // El Slip ya se borró en la app; lo de Jira queda y se avisa.
+    return {
+      deleted: true,
+      jira_error: `${error.message} El registro de tiempo o el comentario siguen en Jira: bórrelos allí.`,
+    }
   }
 }
 

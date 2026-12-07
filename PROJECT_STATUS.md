@@ -794,6 +794,12 @@ Decisiones de Luis (las recomendadas): el Slip se escribe solo en la app y se co
 - **Pruebas:** pgTAP 392 (24 nuevas en `14_flock_slips`), script 60 (11 nuevas, en PowerShell 5.1 y 7), `npm run check` 285 (16 nuevas; lint, tipos y build). Funciones probadas en local contra la base (validaciones, permisos y el camino completo del agente con un Slip; sin llamar a Jira). Esa prueba encontró dos errores, ya corregidos: faltaba el permiso de lectura de service_role sobre `flock_slips` y `outlook-agent` descartaba los resultados de los Slips. Capturas en local (plan con trabajo, Ajustar, Trabajo registrado, Registrar, calendario, detalle y teléfono).
 - **Al publicar:** `db push` (con el hotspot), desplegar `flock-jira` y `outlook-agent`, push, y copiar el script 1.3 a la VM. Lo que se registra se copia a Jira de inmediato (no depende del interruptor de Outlook).
 
+## Ajuste del 07/12/2026: la nota del Slip como comentario en Jira (publicado)
+
+- Pedido de Luis: la nota solo se veía en la pestaña "All" de Jira (es el comentario del registro de tiempo). Ahora, si el Slip tiene nota, FLOCK publica además un comentario normal en la tarea (pestaña "Comments"): "Trabajo registrado desde FLOCK: 45 min, el 7/12/2026 a las 8:00 a. m." y la nota. Sin nota no se publica nada. Al ajustar la nota se edita; al quitarla o borrar el Slip, se borra. Jira avisa del comentario a quienes siguen la tarea.
+- Migración `20261209130000_flock_slip_comentarios.sql`: columna `flock_slips.jira_comment_id`; `flock_slip_jira` recibe también el id del comentario. Cambió `flock-jira`; la VM no cambia.
+- Pruebas: pgTAP 393, `npm run check` 288; la función se probó en local.
+
 ## Lista de verificación de la entrega
 
 - [x] Fases 0 a 8 aprobadas: proyecto entregado (2026-11-17).

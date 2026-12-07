@@ -2,7 +2,7 @@
 -- lee, y lo que recibe el agente para Outlook.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(25);
 
 insert into auth.users (id, email, aud, role) values
   ('fb000000-0000-0000-0000-00000000000b', 'ps.piloto@calendariogem.local', 'authenticated', 'authenticated'),
@@ -100,6 +100,14 @@ select public.flock_slip_jira('fb000000-0000-0000-0000-00000000000b',
 select is(
   (select jira_worklog_id from public.flock_slips where task_key = 'LIT-88' and user_id = 'fb000000-0000-0000-0000-00000000000b'),
   '10042', 'Guarda el id del registro de tiempo en Jira'
+);
+select public.flock_slip_jira('fb000000-0000-0000-0000-00000000000b',
+  (select id from public.flock_slips where task_key = 'LIT-88' and user_id = 'fb000000-0000-0000-0000-00000000000b'), '10042', null, '20077');
+select results_eq(
+  $$select jira_worklog_id, jira_comment_id from public.flock_slips
+     where task_key = 'LIT-88' and user_id = 'fb000000-0000-0000-0000-00000000000b'$$,
+  $$values ('10042'::text, '20077'::text)$$,
+  'Y el del comentario con la nota'
 );
 
 -- ---------------------------------------------------------------------------

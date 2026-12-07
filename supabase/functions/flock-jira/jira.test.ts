@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   adfText,
+  commentBody,
+  describeStart,
   basicAuth,
   describeHttpError,
   describeWorklogError,
@@ -191,5 +193,24 @@ describe('cerrar en Jira', () => {
   it('null si no se puede cerrar desde FLOCK', () => {
     expect(pickCloseTransition({ transitions: [transition('11', 'En curso', 'indeterminate')] })).toBeNull()
     expect(pickCloseTransition({})).toBeNull()
+  })
+})
+
+describe('comentario con la nota', () => {
+  it('describe cuándo en hora de Costa Rica', () => {
+    expect(describeStart('2026-12-07T14:00:00Z')).toBe('7/12/2026 a las 8:00 a. m.')
+    expect(describeStart('2026-12-07T19:05:00Z')).toBe('7/12/2026 a la 1:05 p. m.')
+    expect(describeStart('2026-12-08T05:30:00Z')).toBe('7/12/2026 a las 11:30 p. m.')
+  })
+
+  it('arma el comentario con cuánto, cuándo y la nota', () => {
+    expect(commentBody('2026-12-07T14:00:00Z', 90, 'Borrador listo\nFalta firmar')).toEqual({
+      body: adfText('Trabajo registrado desde FLOCK: 1 h 30 min, el 7/12/2026 a las 8:00 a. m.\nBorrador listo\nFalta firmar'),
+    })
+  })
+
+  it('sin nota no hay comentario', () => {
+    expect(commentBody('2026-12-07T14:00:00Z', 45, null)).toBeNull()
+    expect(commentBody('2026-12-07T14:00:00Z', 45, '   ')).toBeNull()
   })
 })

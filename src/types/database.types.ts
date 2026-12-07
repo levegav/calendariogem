@@ -119,14 +119,14 @@ isOneToOne: true
                   ]
                 },"flock_slips": {
                   Row: {
-                    "block_id": number | null,"created_at": string,"id": number,"jira_error": string | null,"jira_worklog_id": string | null,"minutes": number,"note": string | null,"outlook_id": string | null,"outlook_removed": boolean,"start_at": string,"task_key": string,"task_title": string | null,"updated_at": string,"user_id": string
+                    "block_id": number | null,"created_at": string,"id": number,"jira_comment_id": string | null,"jira_error": string | null,"jira_worklog_id": string | null,"minutes": number,"note": string | null,"outlook_id": string | null,"outlook_removed": boolean,"start_at": string,"task_key": string,"task_title": string | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "block_id"?: number | null,"created_at"?: string,"id"?: never,"jira_error"?: string | null,"jira_worklog_id"?: string | null,"minutes": number,"note"?: string | null,"outlook_id"?: string | null,"outlook_removed"?: boolean,"start_at": string,"task_key": string,"task_title"?: string | null,"updated_at"?: string,"user_id": string
+                    "block_id"?: number | null,"created_at"?: string,"id"?: never,"jira_comment_id"?: string | null,"jira_error"?: string | null,"jira_worklog_id"?: string | null,"minutes": number,"note"?: string | null,"outlook_id"?: string | null,"outlook_removed"?: boolean,"start_at": string,"task_key": string,"task_title"?: string | null,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "block_id"?: number | null,"created_at"?: string,"id"?: never,"jira_error"?: string | null,"jira_worklog_id"?: string | null,"minutes"?: number,"note"?: string | null,"outlook_id"?: string | null,"outlook_removed"?: boolean,"start_at"?: string,"task_key"?: string,"task_title"?: string | null,"updated_at"?: string,"user_id"?: string
+                    "block_id"?: number | null,"created_at"?: string,"id"?: never,"jira_comment_id"?: string | null,"jira_error"?: string | null,"jira_worklog_id"?: string | null,"minutes"?: number,"note"?: string | null,"outlook_id"?: string | null,"outlook_removed"?: boolean,"start_at"?: string,"task_key"?: string,"task_title"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -501,13 +501,14 @@ isOneToOne: false
 { Args: { "p_blocks": Json,"p_date": string,"p_drop_keys"?: (string)[],"p_replace_from"?: string }; Returns: boolean
                            },
 "flock_slip_jira":
-{ Args: { "p_error": string,"p_slip_id": number,"p_user_id": string,"p_worklog_id": string }; Returns: undefined
+{ Args: { "p_comment_id"?: string,"p_error": string,"p_slip_id": number,"p_user_id": string,"p_worklog_id": string }; Returns: undefined
                            },
 "flock_slip_put":
 { Args: { "p_block_id": number,"p_minutes": number,"p_note": string,"p_slip_id": number,"p_start_at": string,"p_task_key": string,"p_task_title": string,"p_user_id": string }; Returns: {
               "block_id": number | null,
 "created_at": string,
 "id": number,
+"jira_comment_id": string | null,
 "jira_error": string | null,
 "jira_worklog_id": string | null,
 "minutes": number,
@@ -531,6 +532,7 @@ isOneToOne: false
               "block_id": number | null,
 "created_at": string,
 "id": number,
+"jira_comment_id": string | null,
 "jira_error": string | null,
 "jira_worklog_id": string | null,
 "minutes": number,
