@@ -35,7 +35,6 @@ import {
 import type { JiraTask } from './tasks'
 
 const PENDING_SHOWN = 5
-const TIME = new Intl.DateTimeFormat('es-CR', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Costa_Rica' })
 
 interface Loaded {
   settings: FlockSettings
@@ -161,16 +160,6 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
       <div className={styles.header}>
         <div>
           <h2>{formatLongDate(today)}</h2>
-          <p className="muted">
-            Simulación: FLOCK no escribe nada en Outlook ni en Jira.
-            {day && (
-              <>
-                {' '}
-                {day.recalculated_at ? 'Plan recalculado' : 'Plan armado'} a las{' '}
-                {TIME.format(new Date(day.recalculated_at ?? day.created_at))}
-              </>
-            )}
-          </p>
         </div>
         <div className="actions">
           <button
@@ -264,7 +253,9 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
                     </div>
                     <div className={styles.body}>
                       <div className={styles.meta}>
-                        <span className={styles.key}>{block.task_key}</span>
+                        <span className={styles.key} title={`Puntaje: ${score ? describeScore(score) : block.score}`}>
+                          {block.task_key}
+                        </span>
                         {current && <span className="badge">Ahora</span>}
                         {missLabel(block, misses) && (
                           <span className={styles.miss} data-status={block.status}>
@@ -283,9 +274,6 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
                           {tasks ? 'Ya no está abierta en Jira (o ya no está asignada a usted).' : block.task_key}
                         </span>
                       )}
-                      <p className={styles.why}>
-                        Puntaje {score ? describeScore(score) : block.score}
-                      </p>
                     </div>
                     <div className={styles.marks} role="group" aria-label={`Resultado de ${block.task_key}`}>
                       {block.status === 'no_cumplido' ? (

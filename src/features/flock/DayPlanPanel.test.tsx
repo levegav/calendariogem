@@ -116,8 +116,8 @@ describe('Plan del día (FLOCK)', () => {
       'https://gem.atlassian.net/browse/LEG-1',
     )
     expect(ensureTodayPlan).toHaveBeenCalledWith(result.tasks, profile.id)
-    expect(screen.getByText('Simulación: FLOCK no escribe nada en Outlook ni en Jira.', { exact: false })).toBeInTheDocument()
-    expect(screen.getByText('Puntaje Vencida 50 + Prioridad Medium 15 = 65')).toBeInTheDocument()
+    // El porqué del puntaje queda al pasar el mouse por la clave (no ocupa espacio).
+    expect(screen.getAllByText('LEG-1')[0]).toHaveAttribute('title', 'Puntaje: Vencida 50 + Prioridad Medium 15 = 65')
     expect(screen.getByText('Ya no está abierta en Jira (o ya no está asignada a usted).')).toBeInTheDocument()
 
     const summary = screen.getByLabelText('Resumen del día')

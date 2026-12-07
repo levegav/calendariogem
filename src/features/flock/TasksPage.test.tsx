@@ -92,7 +92,6 @@ describe('TasksPage', () => {
     const link = await screen.findByRole('link', { name: /Revisar contrato/ })
     expect(link).toHaveAttribute('href', 'https://gem.atlassian.net/browse/LEG-1')
     expect(link).toHaveAttribute('target', '_blank')
-    expect(screen.getByText(/Piloto GEM · gem.atlassian.net/)).toBeInTheDocument()
     const summary = screen.getByLabelText('Resumen')
     expect(within(summary).getByText('tareas abiertas').previousSibling).toHaveTextContent('2')
     expect(within(summary).getByText('vencida').previousSibling).toHaveTextContent('1')

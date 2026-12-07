@@ -22,7 +22,6 @@ import styles from './TasksPage.module.css'
 
 type LoadError = { message: string; code: string | null }
 
-const TIME = new Intl.DateTimeFormat('es-CR', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Costa_Rica' })
 
 /** Códigos en los que hay que revisar la conexión (token, sitio o permisos). */
 const CONNECTION_CODES = ['token_invalido', 'no_encontrado', 'sin_permiso', 'sin_conexion']
@@ -145,18 +144,12 @@ export function TasksPage() {
   }
 
   const needsConnection = loadError?.code ? CONNECTION_CODES.includes(loadError.code) : false
-  const accountName = result?.account.name ?? connection.account_name
 
   return (
     <section className="stack narrow-wide">
       <div className="page-header">
         <div>
           <h1>Tareas</h1>
-          <p className="muted">
-            {accountName ? `${accountName} · ` : ''}
-            {connection.site.replace(/^https:\/\//, '')}
-            {result && <> · Actualizado a las {TIME.format(new Date(result.fetchedAt))}</>}
-          </p>
         </div>
         <div className="actions">
           <button type="button" className="btn btn-primary" onClick={() => void loadTasks()} disabled={loading}>
@@ -283,8 +276,7 @@ export function TasksPage() {
       {!result && loading && <p className="page-loading">Consultando Jira…</p>}
 
       <p className={`muted ${styles.note}`}>
-        Solo lectura: FLOCK no cambia nada en Jira ni en Outlook. Las tareas no se guardan en el Calendario GEM; del plan
-        del día solo se guardan las claves (por ejemplo, LIT-88), las horas y si se cumplió.
+        Solo lectura: FLOCK no cambia nada en Jira ni en Outlook.
       </p>
     </section>
   )
