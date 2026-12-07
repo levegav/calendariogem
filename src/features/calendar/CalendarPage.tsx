@@ -20,7 +20,7 @@ import { toSpanishMessage } from '../../lib/errors'
 import { useAuth } from '../auth/AuthContext'
 import { listCategories, type Category } from '../categories/api'
 import { fetchTasks } from '../flock/api'
-import { addConfirmed, readConfirmed } from '../flock/confirmed'
+import { addConfirmed, readConfirmed, removeConfirmed } from '../flock/confirmed'
 import {
   ensureTodayPlan,
   listMissedBlocks,
@@ -630,6 +630,7 @@ export function CalendarPage() {
             const block = dialog.event.plan!.block
             await setBlockStatus(block.id, status)
             if (block.status === 'no_cumplido' && status === 'cumplido') setConfirmed(addConfirmed(userId, block.id))
+            else if (status === 'no_cumplido' && confirmed.has(block.id)) setConfirmed(removeConfirmed(userId, block.id))
             const updated = { ...block, status }
             const nextMissed =
               status === 'no_cumplido'

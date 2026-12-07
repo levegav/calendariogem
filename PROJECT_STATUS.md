@@ -752,7 +752,7 @@ Pedido: que FLOCK arme cada día laboral un plan de bloques de trabajo con las t
 - Ahora el bloque no cumplido queda **inactivo en gris** (sin violeta ni rayas), con su etiqueta "No cumplido · N.ª vez", en Plan del día y en el calendario.
 - En lugar de "Cumplido" / "No cumplido" tiene un solo botón: **Sí se cumplió** (pasa a cumplido y el conteo baja). Si la tarea ya tenía otro bloque más tarde, avisa: "Esta tarea ya tiene otro bloque más tarde. Toque Recalcular si quiere liberar ese espacio." No se borra nada solo.
 - Lo no cumplido ya no suma en las horas "planeadas" del resumen.
-- Después de "Sí se cumplió", ese bloque ya no muestra Cumplido / No cumplido: muestra **Recalcular** (si la tarea tiene otro bloque pendiente más tarde) para liberar ese espacio. Se recuerda en el dispositivo qué bloques se confirmaron así. Igual en el detalle del bloque en el calendario.
+- Después de "Sí se cumplió", ese bloque muestra **Recalcular** (siempre, aunque la tarea no tenga otro bloque más tarde) y **No cumplido**, por si se tocó por error: lo regresa a gris con "Sí se cumplió" y el conteo vuelve a subir. Se recuerda en el dispositivo qué bloques se confirmaron así. Igual en el detalle del bloque en el calendario.
 - Limpieza visual (pedido de Luis): se quitaron la línea de cuenta, sitio y hora de actualización bajo "Tareas", la línea "Simulación… Plan armado/recalculado a las…", el texto sobre qué se guarda y la línea de puntaje de cada bloque. El desglose del puntaje queda al pasar el mouse por la clave de la tarea (y en el detalle del bloque en el calendario).
 - Solo cambia la app (sin migraciones). `npm run check`: 263 pruebas, lint, tipos y build. Capturas en local (marcar, recalcular, bloque gris y su detalle).
 

@@ -145,9 +145,13 @@ describe('Plan del día (FLOCK)', () => {
     await userEvent.click(within(item).getByRole('button', { name: 'Sí se cumplió' }))
     expect(setBlockStatus).toHaveBeenLastCalledWith(1, 'cumplido')
     expect(within(item).queryByText(/No cumplido ·/)).not.toBeInTheDocument()
-    // Ya confirmado: no vuelve a ofrecer Cumplido / No cumplido (y sin otro bloque, tampoco Recalcular).
+    // Ya confirmado: ofrece Recalcular (aunque no haya otro bloque) y No cumplido por si fue un error.
     expect(within(item).queryByRole('button', { name: 'Cumplido' })).not.toBeInTheDocument()
-    expect(within(item).queryByRole('button', { name: 'No cumplido' })).not.toBeInTheDocument()
+    expect(within(item).getByRole('button', { name: /Recalcular/ })).toBeEnabled()
+    await userEvent.click(within(item).getByRole('button', { name: 'No cumplido' }))
+    expect(setBlockStatus).toHaveBeenLastCalledWith(1, 'no_cumplido')
+    expect(within(item).getByText('No cumplido · 2.ª vez')).toBeInTheDocument()
+    expect(within(item).getByRole('button', { name: 'Sí se cumplió' })).toBeInTheDocument()
     expect(within(item).queryByRole('button', { name: /Recalcular/ })).not.toBeInTheDocument()
   })
 
@@ -161,7 +165,7 @@ describe('Plan del día (FLOCK)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Sí se cumplió' }))
     expect(setBlockStatus).toHaveBeenCalledWith(1, 'cumplido')
     expect(await screen.findByRole('status')).toHaveTextContent('Esta tarea ya tiene otro bloque más tarde')
-    // En ese bloque, en vez de Cumplido / No cumplido, aparece Recalcular.
+    // En ese bloque aparecen Recalcular y No cumplido (no Cumplido).
     const item = screen.getAllByRole('listitem').find((li) => li.textContent?.includes('8:00 a. m.'))!
     expect(within(item).queryByRole('button', { name: 'Cumplido' })).not.toBeInTheDocument()
     await userEvent.click(within(item).getByRole('button', { name: /Recalcular/ }))
