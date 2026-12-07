@@ -182,6 +182,108 @@ $codigo = $null
 try { $null = Sync-Usuario ([pscustomobject]@{ user_id = 'u1'; email = 'ana@gem.com'; sync_state = 'S3'; needs_full = $false }) } catch { $codigo = Get-CodigoError $_.Exception }
 Test-Igual $codigo 'SinAutorizacion' 'si Exchange no acepta la cuenta, se detiene (afecta a todos)'
 
+Write-Host 'FLOCK: citas del plan en Outlook (Exchange y la app simulados)'
+$flockItem = New-Item 'F1' ('<t:Subject>FLOCK · LIT-88</t:Subject><t:Start>2026-12-08T14:00:00Z</t:Start><t:End>2026-12-08T15:00:00Z</t:End>' +
+  '<t:ExtendedProperty><t:ExtendedFieldURI PropertySetId="x" PropertyName="FlockBlockId" PropertyType="String"/><t:Value>12</t:Value></t:ExtendedProperty>')
+$mezcla = @(Read-Reuniones (New-Respuesta ("<m:GetItemResponse $M><m:ResponseMessages>" + $flockItem +
+  (New-Item 'R9' '<t:Subject>Reunión</t:Subject><t:Start>2026-12-08T16:00:00Z</t:Start>') + '</m:ResponseMessages></m:GetItemResponse>')))
+Test-Igual @($mezcla | ForEach-Object { $_.item_id }) @('R9') 'las citas de FLOCK no se leen como reuniones'
+Test-Igual ((New-SolicitudDetalles @('A')) -like '*PropertyName="FlockBlockId"*') $true 'pide la marca de FLOCK al leer'
+
+Test-Igual (ConvertTo-HoraEws '2026-12-08T14:00:00+00:00') '2026-12-08T14:00:00Z' 'convierte la hora de la app a UTC'
+Test-Igual (ConvertTo-HoraEws '2026-12-08T08:00:00-06:00') '2026-12-08T14:00:00Z' 'también con la zona de Costa Rica'
+Test-Igual (ConvertTo-HoraEws ([datetime]::new(2026, 12, 8, 14, 0, 0, [DateTimeKind]::Utc))) '2026-12-08T14:00:00Z' 'y si PowerShell ya la convirtió en fecha'
+
+$bloque = [pscustomobject]@{ id = 12; start_at = '2026-12-08T14:00:00+00:00'; end_at = '2026-12-08T15:00:00+00:00'; subject = 'FLOCK · LIT-88 · Contrato <A&B>'; body = 'Tarea de Jira: https://gem.atlassian.net/browse/LIT-88'; outlook_id = $null }
+$crear = New-SolicitudCrearCita 'ana@gem.com' $bloque
+$doc = New-Object System.Xml.XmlDocument
+$doc.LoadXml($crear)
+Test-Igual $doc.DocumentElement.LocalName 'Envelope' 'la cita nueva es XML válido'
+Test-Igual ($crear -like '*SendMeetingInvitations="SendToNone"*<t:Subject>FLOCK · LIT-88 · Contrato &lt;A&amp;B&gt;</t:Subject>*<t:ReminderIsSet>false</t:ReminderIsSet>*<t:Value>12</t:Value>*<t:Start>2026-12-08T14:00:00Z</t:Start><t:End>2026-12-08T15:00:00Z</t:End><t:LegacyFreeBusyStatus>Tentative</t:LegacyFreeBusyStatus>*') $true 'cita sin invitar a nadie, sin alarma, Tentativo y con la marca del bloque'
+$doc.LoadXml((New-SolicitudMoverCita 'ID"1' $bloque))
+Test-Igual $doc.DocumentElement.LocalName 'Envelope' 'mover una cita es XML válido'
+$doc.LoadXml((New-SolicitudCitasFlock 'ana@gem.com' '2026-12-08T06:00:00+00:00'))
+Test-Igual ($doc.OuterXml -like '*<t:Exists>*FlockBlockId*<t:Constant Value="2026-12-08T06:00:00Z"*') $true 'busca solo las citas con la marca de FLOCK desde hoy'
+Test-Igual ((New-SolicitudBorrarCitas @('A', 'B')) -like '*DeleteType="HardDelete" SendMeetingCancellations="SendToNone"*<t:ItemId Id="A"/><t:ItemId Id="B"/>*') $true 'borra sin enviar cancelaciones'
+
+function New-RespuestaCitas([object[]]$Citas) {
+  $items = ($Citas | ForEach-Object {
+      "<t:CalendarItem><t:ItemId Id=""$($_[0])"" ChangeKey=""k""/><t:Subject>$($_[1])</t:Subject><t:Start>$($_[2])</t:Start><t:End>$($_[3])</t:End>" +
+      "<t:ExtendedProperty><t:ExtendedFieldURI PropertyName=""FlockBlockId""/><t:Value>$($_[4])</t:Value></t:ExtendedProperty></t:CalendarItem>"
+    }) -join ''
+  return New-Respuesta ("<m:FindItemResponse $M><m:ResponseMessages><m:FindItemResponseMessage ResponseClass=""Success"">" +
+    "<m:ResponseCode>NoError</m:ResponseCode><m:RootFolder><t:Items>$items</t:Items></m:RootFolder>" +
+    '</m:FindItemResponseMessage></m:ResponseMessages></m:FindItemResponse>')
+}
+function New-RespuestaOk([string]$Operacion, [string]$Extra = '') {
+  return New-Respuesta ("<m:${Operacion}Response $M><m:ResponseMessages><m:${Operacion}ResponseMessage ResponseClass=""Success"">" +
+    "<m:ResponseCode>NoError</m:ResponseCode>$Extra</m:${Operacion}ResponseMessage></m:ResponseMessages></m:${Operacion}Response>")
+}
+
+$script:Citas = @()
+$script:Creadas = 0
+function Invoke-Ews([string]$Cuerpo) {
+  foreach ($clave in @('FindItem', 'CreateItem', 'UpdateItem', 'DeleteItem')) {
+    if ($Cuerpo -like "*<m:$clave*") {
+      $script:Llamadas.Add($clave)
+      switch ($clave) {
+        'FindItem' { return New-RespuestaCitas $script:Citas }
+        'CreateItem' { $script:Creadas++; return New-RespuestaOk 'CreateItem' "<m:Items><t:CalendarItem><t:ItemId Id=""NUEVA$($script:Creadas)"" ChangeKey=""k""/></t:CalendarItem></m:Items>" }
+        'UpdateItem' { return New-RespuestaOk 'UpdateItem' }
+        'DeleteItem' { return New-RespuestaOk 'DeleteItem' }
+      }
+    }
+  }
+  throw 'solicitud inesperada'
+}
+function New-Bloque($Id, $Inicio, $OutlookId = $null) {
+  return [pscustomobject]@{ id = $Id; start_at = "2026-12-08T${Inicio}:00:00+00:00"; end_at = "2026-12-08T$([int]$Inicio + 1):00:00+00:00"; subject = "FLOCK · LIT-$Id"; body = ''; outlook_id = $OutlookId }
+}
+$objetivo = { param($Bloques) [pscustomobject]@{ user_id = 'u1'; email = 'ana@gem.com'; since = '2026-12-08T06:00:00+00:00'; blocks = $Bloques } }
+
+# Calendario: la cita del bloque 1 está bien; la del 2 cambió de hora; la del 3
+# ya no va (no cumplido); la del 1 está repetida. Bloques: 1, 2, 4 (nuevo) y 5 (la persona borró su cita).
+$script:Citas = @(
+  @('C1', 'FLOCK · LIT-1', '2026-12-08T14:00:00Z', '2026-12-08T15:00:00Z', '1'),
+  @('C2', 'FLOCK · LIT-2', '2026-12-08T10:00:00Z', '2026-12-08T11:00:00Z', '2'),
+  @('C3', 'FLOCK · LIT-3', '2026-12-08T16:00:00Z', '2026-12-08T17:00:00Z', '3'),
+  @('C1b', 'FLOCK · LIT-1', '2026-12-08T14:00:00Z', '2026-12-08T15:00:00Z', '1')
+)
+$script:Llamadas.Clear()
+$informe = Sync-Flock (& $objetivo @((New-Bloque 1 14 'C1'), (New-Bloque 2 15 'C2'), (New-Bloque 4 18), (New-Bloque 5 19 'C5')))
+Test-Igual ($script:Llamadas -join ',') 'FindItem,DeleteItem,UpdateItem,CreateItem' 'borra lo que sobra, mueve lo que cambió y crea lo que falta'
+Test-Igual @($informe.results | ForEach-Object { "$($_.block_id):$($_.outlook_id):$($_.removed)" }) @('3::False', '4:NUEVA1:False', '5::True') 'informa la cita olvidada, la creada y la que borró la persona'
+Test-Igual @($script:Guardado.action, $script:Guardado.cleaned) @('flock', $false) 'lo envía a la app'
+
+$script:Citas = @(,@('C1', 'FLOCK · LIT-1', '2026-12-08T14:00:00Z', '2026-12-08T15:00:00Z', '1'))
+$script:Llamadas.Clear()
+$script:Guardado = $null
+$informe = Sync-Flock (& $objetivo @((New-Bloque 1 14 'C1')))
+Test-Igual @(($script:Llamadas -join ','), $script:Guardado) @('FindItem', $null) 'si todo está igual no cambia nada ni llama a la app'
+
+$script:Citas = @(@('C1', 'FLOCK · LIT-1', '2026-12-08T14:00:00Z', '2026-12-08T15:00:00Z', '1'), @('C2', 'FLOCK · LIT-2', '2026-12-08T15:00:00Z', '2026-12-08T16:00:00Z', '2'))
+$script:Llamadas.Clear()
+$informe = Sync-Flock (& $objetivo @())
+Test-Igual @(($script:Llamadas -join ','), $script:Guardado.cleaned) @('FindItem,DeleteItem', $true) 'con la lista vacía borra todas y avisa que quedó limpio'
+
+$script:Citas = @()
+$antes = $script:MaxCambiosFlock
+$script:MaxCambiosFlock = 2
+$script:Llamadas.Clear()
+$informe = Sync-Flock (& $objetivo @((New-Bloque 1 14), (New-Bloque 2 15), (New-Bloque 3 16)))
+Test-Igual @(($script:Llamadas -join ','), @($informe.results).Count) @('FindItem,CreateItem,CreateItem', 2) 'respeta el tope de cambios por pasada'
+$script:MaxCambiosFlock = $antes
+
+function Invoke-Ews([string]$Cuerpo) {
+  if ($Cuerpo -like '*<m:FindItem*') { return New-RespuestaCitas @() }
+  return New-Respuesta ("<m:CreateItemResponse $M><m:ResponseMessages><m:CreateItemResponseMessage ResponseClass=""Error"">" +
+    '<m:MessageText>Access is denied.</m:MessageText><m:ResponseCode>ErrorAccessDenied</m:ResponseCode>' +
+    '</m:CreateItemResponseMessage></m:ResponseMessages></m:CreateItemResponse>')
+}
+$codigo = $null
+try { $null = Sync-Flock (& $objetivo @((New-Bloque 1 14))) } catch { $codigo = Get-CodigoError $_.Exception }
+Test-Igual $codigo 'ErrorAccessDenied' 'sin permiso de Editor lo informa como error'
+
 Remove-Item $script:Registro -ErrorAction SilentlyContinue
 Write-Host ''
 Write-Host "$($script:Total - $script:Fallas) de $script:Total pruebas pasaron (PowerShell $($PSVersionTable.PSVersion))"

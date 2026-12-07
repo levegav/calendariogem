@@ -22,6 +22,7 @@ import { listCategories, type Category } from '../categories/api'
 import { fetchTasks } from '../flock/api'
 import { addConfirmed, readConfirmed, removeConfirmed } from '../flock/confirmed'
 import {
+  describeRecalculation,
   ensureTodayPlan,
   listMissedBlocks,
   listPlanBlocks,
@@ -618,9 +619,9 @@ export function CalendarPage() {
           onRecalculate={
             jiraTasks && dialog.event.plan.block.plan_date === today
               ? async () => {
-                  await recalculateToday(jiraTasks, userId)
+                  const result = await recalculateToday(jiraTasks, userId)
                   setDialog(null)
-                  setNotice('Plan recalculado.')
+                  setNotice(describeRecalculation('Plan recalculado.', result))
                   setPlanVersion((v) => v + 1)
                 }
               : undefined

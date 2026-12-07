@@ -4,7 +4,7 @@ import type { JiraTask } from '../flock/tasks'
 import { JIRA_COLOR } from './jira'
 import type { CalendarEvent, Person } from './types'
 
-/** Nombre con que se muestran los bloques del plan del día de FLOCK (simulación). */
+/** Nombre con que se muestran los bloques del plan del día de FLOCK. */
 export const PLAN_NAME = 'Plan FLOCK'
 
 /** Categoría ficticia (no existe en la base): sirve para el punto de color y el filtro. */
@@ -19,7 +19,7 @@ export const PLAN_CATEGORY: CalendarEvent['category'] = {
 /** Los id van aún más abajo que los de las tareas de Jira para no chocar. */
 const ID_BASE = -2_000_000_000
 
-/** Bloques del plan como eventos con hora (el título de la tarea viene de Jira en vivo, si está). */
+/** Bloques del plan como eventos con hora (el título viene de Jira en vivo o, si no, el guardado). */
 export function planBlocksToEvents(
   blocks: PlanBlock[],
   tasks: JiraTask[],
@@ -29,9 +29,10 @@ export function planBlocksToEvents(
   const byKey = new Map(tasks.map((t) => [t.key, t]))
   return blocks.map((block) => {
     const task = byKey.get(block.task_key) ?? null
+    const summary = task?.summary ?? block.task_title
     return {
       id: ID_BASE - block.id,
-      title: task ? `${block.task_key} · ${task.summary}` : block.task_key,
+      title: summary ? `${block.task_key} · ${summary}` : block.task_key,
       description: null,
       start_at: block.start_at,
       end_at: new Date(Date.parse(block.start_at) + block.minutes * 60_000).toISOString(),

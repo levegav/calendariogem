@@ -144,6 +144,21 @@ export function FlockSettingsDialog({
           aplican al recalcular o desde mañana.
         </p>
 
+        <label className="check-row">
+          <input
+            type="checkbox"
+            checked={values.write_outlook}
+            onChange={(e) => set('write_outlook', e.target.checked)}
+          />
+          <span>
+            <span className="check-row-title">Escribir el plan en Outlook</span>
+            <small className="muted">
+              Los bloques aparecen en su calendario de Outlook como "FLOCK · clave · título", en Tentativo, sin alarma y
+              sin invitar a nadie (tarda hasta un minuto). Al apagarlo, se borran de Outlook.
+            </small>
+          </span>
+        </label>
+
         <div className="actions">
           <button type="submit" className="btn btn-primary" disabled={saving}>
             {saving ? 'Guardando…' : 'Guardar horario'}

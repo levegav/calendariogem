@@ -2,7 +2,8 @@
  * FLOCK, fase 15: cálculo del plan del día (sin efectos: no consulta ni guarda nada).
  *
  * 1. Puntaje de cada tarea (0–100): vencimiento + prioridad + en curso + olvidada.
- * 2. Tiempo libre: horario laboral − almuerzo − reuniones de Outlook (+10 min de margen).
+ * 2. Tiempo libre: horario laboral − almuerzo − reuniones de Outlook y recordatorios
+ *    del Calendario GEM con hora de fin (+10 min de margen).
  * 3. Reserva: solo se planifica una parte del tiempo libre (por defecto, el 50 %).
  * 4. Reparto: primero un bloque por tarea (las vencidas antes que nadie), luego un
  *    segundo bloque a las de mayor puntaje; siempre en el espacio libre más temprano.
@@ -24,6 +25,8 @@ export interface FlockSettings {
   /** Porcentaje del tiempo libre que se deja para imprevistos. */
   reserve_pct: number
   block_minutes: number
+  /** Escribir los bloques en el calendario de Outlook (lo hace el agente de la VM). */
+  write_outlook: boolean
 }
 
 export const DEFAULT_SETTINGS: FlockSettings = {
@@ -34,6 +37,7 @@ export const DEFAULT_SETTINGS: FlockSettings = {
   lunch_end: 13 * 60,
   reserve_pct: 50,
   block_minutes: 60,
+  write_outlook: false,
 }
 
 export const MIN_BLOCK = 30
@@ -45,6 +49,8 @@ export const MEETING_MARGIN = 10
 export const FORGOTTEN_DAYS = 14
 /** Al recalcular no se toca lo que empieza en la próxima hora. */
 export const FROZEN_MINUTES = 60
+/** Recalcular busca espacio para lo que no cupo hoy en los próximos días laborales (hasta 5). */
+export const CARRY_WORKDAYS = 5
 
 /** Revisa el horario como lo hace la base de datos, con mensajes claros. null = está bien. */
 export function validateSettings(s: FlockSettings): string | null {
@@ -132,19 +138,28 @@ export interface Interval {
 /** Cómo aparece en Outlook el tiempo que NO ocupa el día. */
 const FREE_SHOW_AS = new Set(['Free', 'WorkingElsewhere'])
 
-/** Reuniones de Outlook que ocupan tiempo ese día (con su margen), y si el día entero está fuera de la oficina. */
+/**
+ * Lo que ocupa tiempo ese día (con su margen): reuniones de Outlook y recordatorios
+ * del Calendario GEM con hora de inicio y fin. Y si el día entero está fuera de la oficina.
+ */
 export function busyFromMeetings(meetings: CalendarEvent[], date: DateKey): { busy: Interval[]; dayOff: boolean } {
   const busy: Interval[] = []
   let dayOff = false
   for (const meeting of meetings) {
+    if (meeting.jira || meeting.plan) continue
     const info = meeting.outlook
-    if (!info || info.is_cancelled || info.my_response === 'Decline') continue
-    if (info.show_as && FREE_SHOW_AS.has(info.show_as)) continue
+    if (!info) {
+      // Recordatorio del Calendario GEM: solo los que tienen hora de fin ocupan tiempo.
+      if (meeting.all_day || !meeting.end_at || Date.parse(meeting.end_at) <= Date.parse(meeting.start_at)) continue
+    } else {
+      if (info.is_cancelled || info.my_response === 'Decline') continue
+      if (info.show_as && FREE_SHOW_AS.has(info.show_as)) continue
+    }
     const start = toCostaRica(meeting.start_at)
     const end = toCostaRica(meeting.end_at ?? meeting.start_at)
     if (meeting.all_day) {
       // De todo el día solo cuentan las de "Fuera de la oficina" (vacaciones, permisos).
-      if (info.show_as === 'OOF' && start.date <= date && date <= end.date) dayOff = true
+      if (info?.show_as === 'OOF' && start.date <= date && date <= end.date) dayOff = true
       continue
     }
     if (end.date < date || start.date > date) continue
@@ -301,6 +316,52 @@ export function planDay({ date, tasks, meetings, settings, from, kept = [] }: Pl
     .filter((s) => s.need > 0 && !blocks.some((b) => b.taskKey === s.task.key) && !counted.some((k) => k.taskKey === s.task.key))
     .map((s) => ({ task: s.task, score: s.score, minutes: s.need }))
   return { workday: true, dayOff: false, freeMinutes, budgetMinutes, blocks, pending }
+}
+
+/** Bloque que Recalcular pasó a otro día. */
+export interface LaterBlock extends PlannedBlock {
+  date: DateKey
+}
+
+export interface LaterInput {
+  today: DateKey
+  /** Tareas que ya no caben hoy, de mayor a menor puntaje. */
+  tasks: JiraTask[]
+  /** Reuniones y recordatorios de los próximos días. */
+  meetings: CalendarEvent[]
+  settings: FlockSettings
+  /** Lo que ya está en esos días y se respeta. */
+  kept?: Map<DateKey, KeptBlock[]>
+}
+
+/**
+ * Recalcular: a las tareas que ya no caben hoy les busca un bloque en los
+ * próximos días laborales (hasta CARRY_WORKDAYS), en el espacio libre más
+ * temprano y respetando la reserva de cada día. Devuelve los bloques y las
+ * tareas que no cupieron en ninguno.
+ */
+export function planLater({ today, tasks, meetings, settings, kept = new Map() }: LaterInput): {
+  blocks: LaterBlock[]
+  unplaced: JiraTask[]
+} {
+  const blocks: LaterBlock[] = []
+  let remaining = [...tasks]
+  let workdays = 0
+  for (let date = addDays(today, 1); remaining.length > 0 && workdays < CARRY_WORKDAYS && date <= addDays(today, 14); date = addDays(date, 1)) {
+    if (!settings.workdays.includes(weekday(date))) continue
+    workdays++
+    const dayKept = [...(kept.get(date) ?? [])]
+    // Un bloque por tarea: el resto se planifica cuando llegue ese día.
+    for (const task of [...remaining]) {
+      const plan = planDay({ date, tasks: [task], meetings, settings, from: settings.work_start, kept: dayKept })
+      const first = plan.blocks[0]
+      if (!first) continue
+      blocks.push({ ...first, date })
+      dayKept.push({ taskKey: first.taskKey, start: first.start, minutes: first.minutes })
+      remaining = remaining.filter((t) => t.key !== task.key)
+    }
+  }
+  return { blocks, unplaced: remaining }
 }
 
 // ---------------------------------------------------------------------------

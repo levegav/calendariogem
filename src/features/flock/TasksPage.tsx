@@ -276,7 +276,7 @@ export function TasksPage() {
       {!result && loading && <p className="page-loading">Consultando Jira…</p>}
 
       <p className={`muted ${styles.note}`}>
-        Solo lectura: FLOCK no cambia nada en Jira ni en Outlook.
+        FLOCK no cambia nada en Jira. En Outlook solo escribe los bloques del plan, si lo activa en Horario.
       </p>
     </section>
   )

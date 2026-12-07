@@ -12,6 +12,7 @@ import {
   formatDuration,
   freeWindows,
   planDay,
+  planLater,
   planStart,
   scoreTask,
   totalMinutes,
@@ -317,5 +318,63 @@ describe('FLOCK: bloque inactivo que sí se cumplió', () => {
     expect(hasLaterPlannedBlock([missed, b(2, 'IP-4', 13, 'cumplido')], missed)).toBe(false)
     expect(hasLaterPlannedBlock([missed, b(2, 'IP-7', 13, 'planeado')], missed)).toBe(false)
     expect(hasLaterPlannedBlock([b(2, 'IP-4', 9, 'planeado'), missed], missed)).toBe(false)
+  })
+})
+
+/** Recordatorio del Calendario GEM (sin datos de Outlook). */
+function reminder(start: string, end: string | null, allDay = false): CalendarEvent {
+  const { outlook: _outlook, ...base } = meeting(start, end ?? start)
+  return { ...base, title: 'Recordatorio', end_at: end ? base.end_at : null, all_day: allDay }
+}
+
+describe('FLOCK: recordatorios del Calendario GEM', () => {
+  it('los que tienen hora de fin restan tiempo; los de todo el día o sin fin, no', () => {
+    const { busy } = busyFromMeetings(
+      [
+        reminder(`${MONDAY} 09:00`, `${MONDAY} 10:00`),
+        reminder(`${MONDAY} 11:00`, null),
+        reminder(`${MONDAY} 00:00`, `${MONDAY} 23:59`, true),
+      ],
+      MONDAY,
+    )
+    expect(busy).toEqual([{ start: 540, end: 610 }])
+  })
+})
+
+describe('FLOCK: lo que no cabe hoy pasa a otro día', () => {
+  it('va al próximo día laboral, en el espacio libre más temprano', () => {
+    // Viernes 11: el próximo día laboral es el lunes 14 (el fin de semana no cuenta).
+    const result = planLater({
+      today: '2026-12-11',
+      tasks: [task('LIT-88')],
+      meetings: [meeting('2026-12-14 08:00', '2026-12-14 09:00')],
+      settings: DEFAULT_SETTINGS,
+    })
+    expect(result.blocks).toEqual([{ taskKey: 'LIT-88', start: 550, minutes: 60, score: 20, date: '2026-12-14' }])
+    expect(result.unplaced).toEqual([])
+  })
+
+  it('respeta lo que ya está ese día y si un día no tiene espacio prueba el siguiente', () => {
+    // Martes 8 todo ocupado; miércoles 9 con un bloque que ya estaba a las 8:00.
+    const result = planLater({
+      today: MONDAY,
+      tasks: [task('A-1'), task('B-2')],
+      meetings: [meeting('2026-12-08 08:00', '2026-12-08 17:00')],
+      settings: DEFAULT_SETTINGS,
+      kept: new Map([['2026-12-09', [{ taskKey: 'C-3', start: 480, minutes: 60 }]]]),
+    })
+    expect(result.blocks.map((b) => [b.taskKey, b.date, b.start])).toEqual([
+      ['A-1', '2026-12-09', 540],
+      ['B-2', '2026-12-09', 600],
+    ])
+  })
+
+  it('si no cabe en los próximos 5 días laborales, lo dice', () => {
+    const busyWeek = ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14'].map((d) =>
+      meeting(`${d} 08:00`, `${d} 17:00`),
+    )
+    const result = planLater({ today: MONDAY, tasks: [task('A-1')], meetings: busyWeek, settings: DEFAULT_SETTINGS })
+    expect(result.blocks).toEqual([])
+    expect(result.unplaced.map((t) => t.key)).toEqual(['A-1'])
   })
 })

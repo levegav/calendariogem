@@ -25,7 +25,8 @@ vi.mock('./api', async (importOriginal) => ({
   getJiraConnection: vi.fn(),
   fetchTasks: vi.fn(),
 }))
-vi.mock('./plan', () => ({
+vi.mock('./plan', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./plan')>()),
   ensureTodayPlan: vi.fn(),
   getPlanDay: vi.fn(),
   getSettings: vi.fn(),
@@ -73,6 +74,7 @@ const result: TasksResult = {
 }
 
 const today = todayKey()
+const emptyPlan = { workday: true, dayOff: false, freeMinutes: 0, budgetMinutes: 0, blocks: [], pending: [] }
 const block = (id: number, key: string, minutes: number, score: number): PlanBlock => ({
   id,
   plan_date: today,
@@ -103,8 +105,8 @@ beforeEach(() => {
   vi.mocked(listPlanBlocks).mockReset().mockResolvedValue([block(1, 'LEG-1', 480, 65), block(2, 'LIT-9', 540, 30)])
   vi.mocked(listDayMeetings).mockReset().mockResolvedValue([])
   vi.mocked(listMissedBlocks).mockReset().mockResolvedValue([])
-  vi.mocked(getPlanDay).mockReset().mockResolvedValue({ created_at: '2026-12-07T14:05:00Z', recalculated_at: null })
-  vi.mocked(recalculateToday).mockReset()
+  vi.mocked(getPlanDay).mockReset().mockResolvedValue({ created_at: '2026-12-07T14:05:00Z', recalculated_at: null, complete: true })
+  vi.mocked(recalculateToday).mockReset().mockResolvedValue({ plan: emptyPlan, moved: [], unplaced: [] })
   vi.mocked(saveSettings).mockReset().mockResolvedValue(undefined)
   vi.mocked(setBlockStatus).mockReset().mockResolvedValue(undefined)
 })
@@ -193,12 +195,28 @@ describe('Plan del día (FLOCK)', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Plan recalculado')
   })
 
-  it('si Jira falla muestra el plan guardado sin títulos y no lo recalcula', async () => {
+  it('si al recalcular una tarea ya no cabe hoy, avisa a qué día y hora pasó', async () => {
+    vi.mocked(recalculateToday).mockResolvedValue({
+      plan: emptyPlan,
+      moved: [{ task: result.tasks[1], date: '2026-12-08', start: 480 }],
+      unplaced: [result.tasks[0]],
+    })
+    renderPlan()
+    await userEvent.click(await screen.findByRole('button', { name: 'Recalcular' }))
+    const notice = await screen.findByRole('status')
+    expect(notice).toHaveTextContent('OPS-2 · Pagar patentes no cabía hoy: quedó para el martes 8 de diciembre a las 8:00 a. m.')
+    expect(notice).toHaveTextContent('LEG-1 · Revisar contrato no cabe hoy ni en los próximos 5 días laborales.')
+    expect(notice).not.toHaveTextContent('m..')
+  })
+
+  it('si Jira falla muestra el plan guardado con el título guardado y no lo recalcula', async () => {
+    vi.mocked(listPlanBlocks).mockResolvedValue([{ ...block(1, 'LEG-1', 480, 65), task_title: 'Revisar contrato' }])
     vi.mocked(fetchTasks).mockRejectedValue(new Error('Jira caído'))
     renderPlan()
-    expect(await screen.findByText(/se muestra el plan guardado, sin títulos/)).toBeInTheDocument()
+    expect(await screen.findByText(/se muestra el plan guardado/)).toBeInTheDocument()
     expect(ensureTodayPlan).not.toHaveBeenCalled()
     expect(screen.getAllByText('LEG-1').length).toBeGreaterThan(0)
+    expect(screen.getByText('Revisar contrato')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Recalcular' })).toBeDisabled()
   })
 
@@ -215,8 +233,12 @@ describe('Plan del día (FLOCK)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Horario de FLOCK' })
     await userEvent.selectOptions(within(dialog).getByLabelText('Reserva para imprevistos'), '40')
     await userEvent.click(within(dialog).getByLabelText('Domingo'))
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Escribir el plan en Outlook/ }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar horario' }))
-    expect(saveSettings).toHaveBeenCalledWith({ ...everyDay, workdays: [0, 1, 2, 3, 4, 5], reserve_pct: 40 }, profile.id)
+    expect(saveSettings).toHaveBeenCalledWith(
+      { ...everyDay, workdays: [0, 1, 2, 3, 4, 5], reserve_pct: 40, write_outlook: true },
+      profile.id,
+    )
     expect(await screen.findByRole('status')).toHaveTextContent('Horario guardado')
   })
 

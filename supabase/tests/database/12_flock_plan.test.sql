@@ -142,7 +142,8 @@ update public.flock_plan_blocks set status = 'cumplido';
 select is(pg_temp.blocks_of('f5555555-5555-5555-5555-555555555555'), 3, 'Ni los puede marcar');
 reset role;
 select is(
-  (select count(*)::int from public.flock_plan_blocks where status = 'cumplido'), 0,
+  (select count(*)::int from public.flock_plan_blocks
+    where user_id = 'f5555555-5555-5555-5555-555555555555' and status = 'cumplido'), 0,
   'Ningún bloque del piloto quedó marcado por otra persona'
 );
 

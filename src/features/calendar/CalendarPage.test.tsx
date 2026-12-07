@@ -30,7 +30,9 @@ vi.mock('../flock/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../flock/api')>()),
   fetchTasks: vi.fn(),
 }))
-vi.mock('../flock/plan', () => ({
+const emptyPlan = { workday: true, dayOff: false, freeMinutes: 0, budgetMinutes: 0, blocks: [], pending: [] }
+vi.mock('../flock/plan', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../flock/plan')>()),
   ensureTodayPlan: vi.fn(),
   listMissedBlocks: vi.fn(),
   listPlanBlocks: vi.fn(),
@@ -120,7 +122,7 @@ beforeEach(() => {
   vi.mocked(listPlanBlocks).mockReset().mockResolvedValue(planBlocks)
   vi.mocked(setBlockStatus).mockReset().mockResolvedValue(undefined)
   vi.mocked(listMissedBlocks).mockReset().mockResolvedValue([])
-  vi.mocked(recalculateToday).mockReset()
+  vi.mocked(recalculateToday).mockReset().mockResolvedValue({ plan: emptyPlan, moved: [], unplaced: [] })
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 
@@ -749,7 +751,7 @@ describe('CalendarPage', () => {
       await userEvent.click(await screen.findByRole('button', { name: /IP-2 · Test proyecto, .*Plan FLOCK/ }))
       const dialog = screen.getByRole('dialog', { name: 'Test proyecto' })
       expect(within(dialog).getByText('1:00 p. m. a 2:00 p. m.', { exact: false })).toBeInTheDocument()
-      expect(within(dialog).getByText(/este bloque no está en Outlook/)).toBeInTheDocument()
+      expect(within(dialog).getByText(/Este bloque no está en Outlook/)).toBeInTheDocument()
       await userEvent.click(within(dialog).getByRole('button', { name: 'Cumplido' }))
       expect(setBlockStatus).toHaveBeenCalledWith(7, 'cumplido')
       expect(within(dialog).getByRole('button', { name: 'Cumplido' })).toHaveAttribute('aria-pressed', 'true')

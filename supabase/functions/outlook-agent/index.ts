@@ -8,14 +8,21 @@
 // solo permite pedir la lista de usuarios a sincronizar y guardar sus reuniones.
 //
 // Acciones (POST JSON):
-//   { action: 'targets', version, host } -> { targets: [{ user_id, email, sync_state, needs_full }] }
+//   { action: 'targets', version, host } -> { targets: [{ user_id, email, sync_state, needs_full }],
+//                                             flock: [{ user_id, email, since, blocks }] }
 //   { action: 'save', user_id, status, detail, sync_state, events, full } -> { ok: true }
+//   { action: 'flock', user_id, results, cleaned } -> { ok: true }
+//
+// FLOCK (fase 16): `flock` dice qué citas de FLOCK debe tener cada calendario
+// desde hoy (script 1.2+; los anteriores lo ignoran). El script las crea, mueve
+// o borra y con 'flock' informa el id de cada cita y las que la persona borró.
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const STATUSES = ['ok', 'sin_permiso', 'no_encontrado', 'error']
 const MAX_EVENTS = 3000
+const MAX_FLOCK_RESULTS = 1000
 
 class HttpError extends Error {
   constructor(public status: number, message: string) {
@@ -81,7 +88,9 @@ Deno.serve(async (req) => {
       if (checkinError) throw checkinError
       const { data, error } = await db.rpc('outlook_sync_targets', { p_user_id: null })
       if (error) throw error
-      return json(200, { targets: data ?? [] })
+      const { data: flock, error: flockError } = await db.rpc('flock_outlook_targets')
+      if (flockError) throw flockError
+      return json(200, { targets: data ?? [], flock: flock ?? [] })
     }
 
     if (body.action === 'save') {
@@ -100,6 +109,26 @@ Deno.serve(async (req) => {
         p_full: body.full === true,
         // Fin de la ventana leída (script 1.1+): una reunión que falta y empezaba después no se da por borrada.
         p_window_to: typeof body.window_to === 'string' && !Number.isNaN(Date.parse(body.window_to)) ? body.window_to : null,
+      })
+      if (error) throw error
+      return json(200, { ok: true })
+    }
+
+    if (body.action === 'flock') {
+      if (typeof body.user_id !== 'string' || !UUID_PATTERN.test(body.user_id)) throw new HttpError(400, 'Usuario no válido.')
+      const results = body.results ?? []
+      if (!Array.isArray(results) || results.length > MAX_FLOCK_RESULTS) throw new HttpError(400, 'Resultados no válidos.')
+      const clean = results
+        .filter((r) => r && Number.isSafeInteger(r.block_id) && r.block_id > 0)
+        .map((r) => ({
+          block_id: r.block_id,
+          outlook_id: optionalText(r.outlook_id, 1000),
+          removed: r.removed === true,
+        }))
+      const { error } = await db.rpc('flock_outlook_save', {
+        p_user_id: body.user_id,
+        p_results: clean,
+        p_cleaned: body.cleaned === true,
       })
       if (error) throw error
       return json(200, { ok: true })

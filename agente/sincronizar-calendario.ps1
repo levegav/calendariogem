@@ -9,6 +9,9 @@
     1. Pregunta a Exchange qué cambió desde la última vez (SyncFolderItems, liviano).
     2. Si cambió algo, o toca la lectura completa del día, lee sus reuniones de un
        mes atrás a tres meses adelante y se las envía a la app.
+  FLOCK (desde la 1.2): a quien tiene encendido "Escribir en Outlook" le crea,
+  mueve y borra las citas de su plan (permiso de Editor sobre ese calendario).
+  Solo toca citas con la marca de FLOCK (FlockBlockId) y no las lee como reuniones.
   Se conecta a Exchange por la red interna con la sesión de Windows de la tarea
   (no guarda contraseñas) y a la app solo con conexiones de salida por HTTPS.
   Compatible con Windows PowerShell 5.1 (viene con Windows Server).
@@ -27,7 +30,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if (-not $Configuracion) { $Configuracion = Join-Path $PSScriptRoot 'configuracion.json' }
-$script:Version = '1.1'
+$script:Version = '1.2'
 # Fin de la última ventana leída (se envía con las reuniones).
 $script:VentanaHasta = $null
 $script:DiasAtras = 31
@@ -35,6 +38,9 @@ $script:DiasAdelante = 92
 $script:MaxLotesCambios = 20
 $script:LoteDetalles = 50
 $script:TiempoEsperaMs = 30000
+# FLOCK: marca interna de sus citas (id del bloque) y tope de cambios por pasada.
+$script:CampoFlock = '<t:ExtendedFieldURI DistinguishedPropertySetId="PublicStrings" PropertyName="FlockBlockId" PropertyType="String"/>'
+$script:MaxCambiosFlock = 40
 $script:Config = $null
 $script:Registro = Join-Path $PSScriptRoot 'registro.log'
 
@@ -123,8 +129,75 @@ function New-SolicitudDetalles([string[]]$Ids) {
   $items = ($Ids | ForEach-Object { "<t:ItemId Id=""$(ConvertTo-XmlSeguro $_)""/>" }) -join ''
   return New-Sobre ('<m:GetItem>' +
     '<m:ItemShape><t:BaseShape>IdOnly</t:BaseShape><t:BodyType>Text</t:BodyType>' +
-    "<t:AdditionalProperties>$campos</t:AdditionalProperties></m:ItemShape>" +
+    "<t:AdditionalProperties>$campos$($script:CampoFlock)</t:AdditionalProperties></m:ItemShape>" +
     "<m:ItemIds>$items</m:ItemIds></m:GetItem>")
+}
+
+# --- FLOCK: citas del plan del día ---------------------------------------------
+
+# Hora en el formato de EWS (UTC). Acepta texto ISO o DateTime (PowerShell 7
+# convierte solo las fechas del JSON).
+function ConvertTo-HoraEws($Valor) {
+  if ($Valor -is [datetime]) {
+    $utc = $Valor.ToUniversalTime()
+  } else {
+    $utc = [DateTimeOffset]::Parse([string]$Valor, [Globalization.CultureInfo]::InvariantCulture).UtcDateTime
+  }
+  return $utc.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
+}
+
+# Citas de FLOCK del calendario desde una hora (las de días pasados no se tocan).
+function New-SolicitudCitasFlock([string]$Correo, $Desde) {
+  return New-Sobre ('<m:FindItem Traversal="Shallow">' +
+    '<m:ItemShape><t:BaseShape>IdOnly</t:BaseShape><t:AdditionalProperties>' +
+    '<t:FieldURI FieldURI="item:Subject"/><t:FieldURI FieldURI="calendar:Start"/><t:FieldURI FieldURI="calendar:End"/>' +
+    $script:CampoFlock + '</t:AdditionalProperties></m:ItemShape>' +
+    '<m:IndexedPageItemView MaxEntriesReturned="500" Offset="0" BasePoint="Beginning"/>' +
+    '<m:Restriction><t:And>' +
+    "<t:Exists>$($script:CampoFlock)</t:Exists>" +
+    '<t:IsGreaterThanOrEqualTo><t:FieldURI FieldURI="calendar:Start"/>' +
+    "<t:FieldURIOrConstant><t:Constant Value=""$(ConvertTo-HoraEws $Desde)""/></t:FieldURIOrConstant>" +
+    '</t:IsGreaterThanOrEqualTo></t:And></m:Restriction>' +
+    "<m:ParentFolderIds>$(New-CarpetaCalendario $Correo)</m:ParentFolderIds>" +
+    '</m:FindItem>')
+}
+
+function New-CamposCita($Bloque) {
+  return "<t:Subject>$(ConvertTo-XmlSeguro ([string]$Bloque.subject))</t:Subject>" +
+    "<t:Body BodyType=""Text"">$(ConvertTo-XmlSeguro ([string]$Bloque.body))</t:Body>" +
+    '<t:ReminderIsSet>false</t:ReminderIsSet>' +
+    "<t:ExtendedProperty>$($script:CampoFlock)<t:Value>$([long]$Bloque.id)</t:Value></t:ExtendedProperty>" +
+    "<t:Start>$(ConvertTo-HoraEws $Bloque.start_at)</t:Start>" +
+    "<t:End>$(ConvertTo-HoraEws $Bloque.end_at)</t:End>" +
+    '<t:LegacyFreeBusyStatus>Tentative</t:LegacyFreeBusyStatus>'
+}
+
+# Cita nueva: Tentativo, sin alarma y sin invitar a nadie.
+function New-SolicitudCrearCita([string]$Correo, $Bloque) {
+  return New-Sobre ('<m:CreateItem SendMeetingInvitations="SendToNone">' +
+    "<m:SavedItemFolderId>$(New-CarpetaCalendario $Correo)</m:SavedItemFolderId>" +
+    "<m:Items><t:CalendarItem>$(New-CamposCita $Bloque)</t:CalendarItem></m:Items>" +
+    '</m:CreateItem>')
+}
+
+function New-CampoCambiado([string]$Uri, [string]$Xml) {
+  return "<t:SetItemField><t:FieldURI FieldURI=""$Uri""/><t:CalendarItem>$Xml</t:CalendarItem></t:SetItemField>"
+}
+
+# Mueve una cita (hora y asunto), sin avisar a nadie.
+function New-SolicitudMoverCita([string]$Id, $Bloque) {
+  return New-Sobre ('<m:UpdateItem ConflictResolution="AlwaysOverwrite" SendMeetingInvitationsOrCancellations="SendToNone">' +
+    "<m:ItemChanges><t:ItemChange><t:ItemId Id=""$(ConvertTo-XmlSeguro $Id)""/><t:Updates>" +
+    (New-CampoCambiado 'item:Subject' "<t:Subject>$(ConvertTo-XmlSeguro ([string]$Bloque.subject))</t:Subject>") +
+    (New-CampoCambiado 'calendar:Start' "<t:Start>$(ConvertTo-HoraEws $Bloque.start_at)</t:Start>") +
+    (New-CampoCambiado 'calendar:End' "<t:End>$(ConvertTo-HoraEws $Bloque.end_at)</t:End>") +
+    '</t:Updates></t:ItemChange></m:ItemChanges></m:UpdateItem>')
+}
+
+function New-SolicitudBorrarCitas([string[]]$Ids) {
+  $items = ($Ids | ForEach-Object { "<t:ItemId Id=""$(ConvertTo-XmlSeguro $_)""/>" }) -join ''
+  return New-Sobre ('<m:DeleteItem DeleteType="HardDelete" SendMeetingCancellations="SendToNone">' +
+    "<m:ItemIds>$items</m:ItemIds></m:DeleteItem>")
 }
 
 # -----------------------------------------------------------------------------
@@ -239,8 +312,8 @@ function Get-TextoONulo($Nodo, [string]$Nombre) {
   return $null
 }
 
-# Reuniones de una respuesta de GetItem. Se omiten las privadas y las que
-# Exchange no entregó (por ejemplo, por falta de permiso sobre ese elemento).
+# Reuniones de una respuesta de GetItem. Se omiten las privadas, las citas de
+# FLOCK y las que Exchange no entregó (por ejemplo, por falta de permiso).
 function Read-Reuniones([string]$Xml) {
   $reuniones = New-Object System.Collections.Generic.List[object]
   foreach ($mensaje in (Get-MensajesRespuesta $Xml 'GetItem')) {
@@ -250,6 +323,7 @@ function Read-Reuniones([string]$Xml) {
     foreach ($item in $items.ChildNodes) {
       if ($item.LocalName -ne 'CalendarItem') { continue }
       if ((Get-Texto $item 'Sensitivity') -eq 'Private') { continue }
+      if (Get-Hijo $item 'ExtendedProperty') { continue }
       $idNodo = Get-Hijo $item 'ItemId'
       $inicio = Get-Texto $item 'Start'
       if (-not $idNodo -or -not $inicio) { continue }
@@ -290,6 +364,44 @@ function Read-Reuniones([string]$Xml) {
     }
   }
   return $reuniones.ToArray()
+}
+
+# Citas de FLOCK de una respuesta de FindItem.
+function Read-CitasFlock([string]$Xml) {
+  $mensaje = @(Get-MensajesRespuesta $Xml 'FindItem')[0]
+  Assert-Exito $mensaje
+  $citas = New-Object System.Collections.Generic.List[object]
+  $items = Get-Hijo (Get-Hijo $mensaje 'RootFolder') 'Items'
+  if ($items) {
+    foreach ($item in $items.ChildNodes) {
+      $id = Get-Hijo $item 'ItemId'
+      if (-not $id) { continue }
+      $citas.Add([pscustomobject]@{
+          Id       = $id.GetAttribute('Id')
+          BloqueId = Get-Texto (Get-Hijo $item 'ExtendedProperty') 'Value'
+          Asunto   = Get-Texto $item 'Subject'
+          Inicio   = Get-Texto $item 'Start'
+          Fin      = Get-Texto $item 'End'
+        })
+    }
+  }
+  return $citas.ToArray()
+}
+
+function Read-IdCreado([string]$Xml) {
+  $mensaje = @(Get-MensajesRespuesta $Xml 'CreateItem')[0]
+  Assert-Exito $mensaje
+  $id = Get-Hijo (Get-Hijo (Get-Hijo $mensaje 'Items') 'CalendarItem') 'ItemId'
+  if (-not $id) { throw (New-EwsError 'RespuestaInvalida' 'Exchange no devolvió la cita creada.') }
+  return $id.GetAttribute('Id')
+}
+
+# Revisa cada resultado (una cita que ya no existe al borrarla no es un error).
+function Assert-Respuestas([string]$Xml, [string]$Operacion) {
+  foreach ($mensaje in (Get-MensajesRespuesta $Xml $Operacion)) {
+    if ($Operacion -eq 'DeleteItem' -and (Get-Texto $mensaje 'ResponseCode') -eq 'ErrorItemNotFound') { continue }
+    Assert-Exito $mensaje
+  }
 }
 
 function Get-EstadoPorError([string]$Codigo) {
@@ -447,6 +559,75 @@ function Sync-Usuario($Usuario) {
   }
 }
 
+# FLOCK: deja el calendario con las citas que dice la app. Crea las que faltan,
+# mueve las que cambiaron y borra las que sobran (solo citas con la marca de
+# FLOCK, desde hoy). Si la persona borró una, la app no la vuelve a pedir.
+# Devuelve lo que informó a la app.
+function Sync-Flock($Objetivo) {
+  $citas = @(Read-CitasFlock (Invoke-Ews (New-SolicitudCitasFlock $Objetivo.email $Objetivo.since)))
+  $bloques = @($Objetivo.blocks | Where-Object { $_ })
+  $deseados = @{}
+  foreach ($bloque in $bloques) { $deseados[[string]$bloque.id] = $bloque }
+
+  $resultados = New-Object System.Collections.Generic.List[object]
+  $enOutlook = @{}
+  $porBorrar = New-Object System.Collections.Generic.List[string]
+  foreach ($cita in $citas) {
+    $clave = [string]$cita.BloqueId
+    if ($deseados.ContainsKey($clave) -and -not $enOutlook.ContainsKey($clave)) {
+      $enOutlook[$clave] = $cita
+      continue
+    }
+    $porBorrar.Add($cita.Id)
+    # De un bloque que ya no va en Outlook (p. ej., "no cumplido") se olvida la cita.
+    if (-not $deseados.ContainsKey($clave) -and $clave -match '^\d{1,15}$') {
+      $resultados.Add([ordered]@{ block_id = [long]$clave; outlook_id = $null; removed = $false })
+    }
+  }
+
+  $cambios = 0
+  $borrar = @($porBorrar | Select-Object -First $script:MaxCambiosFlock)
+  if ($borrar.Count -gt 0) {
+    Assert-Respuestas (Invoke-Ews (New-SolicitudBorrarCitas $borrar)) 'DeleteItem'
+    $cambios += $borrar.Count
+  }
+
+  foreach ($bloque in $bloques) {
+    $clave = [string]$bloque.id
+    $cita = $enOutlook[$clave]
+    if ($cita) {
+      $igual = $cita.Asunto -ceq [string]$bloque.subject -and
+        (ConvertTo-HoraEws $cita.Inicio) -eq (ConvertTo-HoraEws $bloque.start_at) -and
+        (ConvertTo-HoraEws $cita.Fin) -eq (ConvertTo-HoraEws $bloque.end_at)
+      if (-not $igual -and $cambios -lt $script:MaxCambiosFlock) {
+        Assert-Respuestas (Invoke-Ews (New-SolicitudMoverCita $cita.Id $bloque)) 'UpdateItem'
+        $cambios++
+      }
+      if ([string]$bloque.outlook_id -cne $cita.Id) {
+        $resultados.Add([ordered]@{ block_id = [long]$bloque.id; outlook_id = $cita.Id; removed = $false })
+      }
+    } elseif ($bloque.outlook_id) {
+      # Tenía cita y ya no está: la borró la persona. No se vuelve a crear.
+      $resultados.Add([ordered]@{ block_id = [long]$bloque.id; outlook_id = $null; removed = $true })
+    } elseif ($cambios -lt $script:MaxCambiosFlock) {
+      $id = Read-IdCreado (Invoke-Ews (New-SolicitudCrearCita $Objetivo.email $bloque))
+      $cambios++
+      $resultados.Add([ordered]@{ block_id = [long]$bloque.id; outlook_id = $id; removed = $false })
+    }
+  }
+
+  $limpio = $bloques.Count -eq 0 -and $porBorrar.Count -le $script:MaxCambiosFlock
+  $informe = [ordered]@{
+    action  = 'flock'
+    user_id = $Objetivo.user_id
+    results = [object[]]$resultados.ToArray()
+    cleaned = $limpio
+  }
+  if ($resultados.Count -gt 0 -or $limpio) { $null = Invoke-App $informe }
+  if ($cambios -gt 0) { Write-Registro "FLOCK $($Objetivo.email): $cambios cambios en Outlook" }
+  return $informe
+}
+
 function Start-Sincronizacion {
   if (-not (Test-Path $Configuracion)) { throw "Falta el archivo de configuración: $Configuracion" }
   $script:Config = Get-Content $Configuracion -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -467,6 +648,19 @@ function Start-Sincronizacion {
       try { Save-Resultado $usuario.user_id 'error' $mensaje $null $null $false } catch { }
     }
     throw
+  }
+  # FLOCK: después de leer, escribe los planes (un error no detiene a los demás).
+  foreach ($objetivo in @($respuesta.flock | Where-Object { $_ })) {
+    try {
+      $null = Sync-Flock $objetivo
+    } catch {
+      $codigo = Get-CodigoError $_.Exception
+      if ($codigo -eq 'ErrorAccessDenied') {
+        Write-Registro "FLOCK $($objetivo.email): falta el permiso de Editor de svccalendario sobre este calendario."
+      } else {
+        Write-Registro "FLOCK $($objetivo.email): $codigo $($_.Exception.Message)"
+      }
+    }
   }
   if ($resumen.actualizado -gt 0 -or $resumen.error -gt 0) {
     Write-Registro ("{0} usuarios: {1} actualizados, {2} sin cambios, {3} con error" -f $usuarios.Count, $resumen.actualizado, $resumen.sin_cambios, $resumen.error)

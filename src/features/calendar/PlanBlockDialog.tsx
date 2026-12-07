@@ -14,7 +14,7 @@ const STATUS_LABELS: Record<BlockStatus, string> = {
   no_cumplido: 'No cumplido',
 }
 
-/** Bloque del plan del día de FLOCK (simulación): qué tarea, cuándo, por qué y si se cumplió. */
+/** Bloque del plan del día de FLOCK: qué tarea, cuándo, por qué y si se cumplió. */
 export function PlanBlockDialog({
   event,
   onClose,
@@ -66,7 +66,7 @@ export function PlanBlockDialog({
 
   return (
     <Modal
-      title={task?.summary ?? block.task_key}
+      title={task?.summary ?? block.task_title ?? block.task_key}
       onClose={onClose}
       accentColor={JIRA_COLOR}
       footer={
@@ -146,8 +146,10 @@ export function PlanBlockDialog({
         </dl>
 
         <p className="muted">
-          Simulación: este bloque no está en Outlook. Lo armó FLOCK según el puntaje de las tareas, su horario y sus
-          reuniones.
+          {block.outlook_id
+            ? 'También está en su calendario de Outlook, como Tentativo. '
+            : 'Este bloque no está en Outlook. '}
+          Lo armó FLOCK según el puntaje de las tareas, su horario, sus reuniones y sus recordatorios.
         </p>
       </div>
     </Modal>

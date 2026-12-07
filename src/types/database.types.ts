@@ -59,14 +59,14 @@ isOneToOne: false
                   ]
                 },"flock_plan_blocks": {
                   Row: {
-                    "created_at": string,"id": number,"minutes": number,"plan_date": string,"score": number,"start_at": string,"status": string,"task_key": string,"user_id": string
+                    "created_at": string,"id": number,"minutes": number,"outlook_id": string | null,"outlook_removed": boolean,"plan_date": string,"score": number,"start_at": string,"status": string,"task_key": string,"task_title": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: never,"minutes": number,"plan_date": string,"score": number,"start_at": string,"status"?: string,"task_key": string,"user_id": string
+                    "created_at"?: string,"id"?: never,"minutes": number,"outlook_id"?: string | null,"outlook_removed"?: boolean,"plan_date": string,"score": number,"start_at": string,"status"?: string,"task_key": string,"task_title"?: string | null,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: never,"minutes"?: number,"plan_date"?: string,"score"?: number,"start_at"?: string,"status"?: string,"task_key"?: string,"user_id"?: string
+                    "created_at"?: string,"id"?: never,"minutes"?: number,"outlook_id"?: string | null,"outlook_removed"?: boolean,"plan_date"?: string,"score"?: number,"start_at"?: string,"status"?: string,"task_key"?: string,"task_title"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -79,14 +79,14 @@ isOneToOne: false
                   ]
                 },"flock_plan_days": {
                   Row: {
-                    "created_at": string,"plan_date": string,"recalculated_at": string | null,"user_id": string
+                    "complete": boolean,"created_at": string,"plan_date": string,"recalculated_at": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"plan_date": string,"recalculated_at"?: string | null,"user_id": string
+                    "complete"?: boolean,"created_at"?: string,"plan_date": string,"recalculated_at"?: string | null,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"plan_date"?: string,"recalculated_at"?: string | null,"user_id"?: string
+                    "complete"?: boolean,"created_at"?: string,"plan_date"?: string,"recalculated_at"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -99,14 +99,14 @@ isOneToOne: false
                   ]
                 },"flock_settings": {
                   Row: {
-                    "block_minutes": number,"lunch_end": number | null,"lunch_start": number | null,"reserve_pct": number,"updated_at": string,"user_id": string,"work_end": number,"work_start": number,"workdays": (number)[]
+                    "block_minutes": number,"lunch_end": number | null,"lunch_start": number | null,"reserve_pct": number,"updated_at": string,"user_id": string,"work_end": number,"work_start": number,"workdays": (number)[],"write_outlook": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "block_minutes"?: number,"lunch_end"?: number | null,"lunch_start"?: number | null,"reserve_pct"?: number,"updated_at"?: string,"user_id"?: string,"work_end"?: number,"work_start"?: number,"workdays"?: (number)[]
+                    "block_minutes"?: number,"lunch_end"?: number | null,"lunch_start"?: number | null,"reserve_pct"?: number,"updated_at"?: string,"user_id"?: string,"work_end"?: number,"work_start"?: number,"workdays"?: (number)[],"write_outlook"?: boolean
                   }
                   Update: {
-                    "block_minutes"?: number,"lunch_end"?: number | null,"lunch_start"?: number | null,"reserve_pct"?: number,"updated_at"?: string,"user_id"?: string,"work_end"?: number,"work_start"?: number,"workdays"?: (number)[]
+                    "block_minutes"?: number,"lunch_end"?: number | null,"lunch_start"?: number | null,"reserve_pct"?: number,"updated_at"?: string,"user_id"?: string,"work_end"?: number,"work_start"?: number,"workdays"?: (number)[],"write_outlook"?: boolean
                   }
                   Relationships: [
                     {
@@ -457,11 +457,19 @@ isOneToOne: false
               "account_name": string,"checked_at": string,"email": string,"site": string,"status": string,"status_detail": string,"updated_at": string
             }[]
                            },
+"flock_outlook_save":
+{ Args: { "p_cleaned"?: boolean,"p_results": Json,"p_user_id": string }; Returns: undefined
+                           },
+"flock_outlook_targets":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "blocks": Json,"email": string,"since": string,"user_id": string
+            }[]
+                           },
 "flock_save_jira":
 { Args: { "p_email": string,"p_site": string,"p_token": string }; Returns: undefined
                            },
 "flock_save_plan":
-{ Args: { "p_blocks": Json,"p_date": string,"p_replace_from"?: string }; Returns: boolean
+{ Args: { "p_blocks": Json,"p_date": string,"p_drop_keys"?: (string)[],"p_replace_from"?: string }; Returns: boolean
                            },
 "flock_user_has_access":
 { Args: { "p_user_id": string }; Returns: boolean

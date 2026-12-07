@@ -8,6 +8,7 @@ import { addConfirmed, readConfirmed, removeConfirmed } from './confirmed'
 import styles from './DayPlanPanel.module.css'
 import { FlockSettingsDialog } from './FlockSettingsDialog'
 import {
+  describeRecalculation,
   ensureTodayPlan,
   getPlanDay,
   getSettings,
@@ -18,6 +19,7 @@ import {
   setBlockStatus,
   type BlockStatus,
   type PlanBlock,
+  type PlanDayInfo,
 } from './plan'
 import {
   busyFromMeetings,
@@ -41,15 +43,15 @@ interface Loaded {
   settings: FlockSettings
   blocks: PlanBlock[]
   meetings: CalendarEvent[]
-  day: { created_at: string; recalculated_at: string | null } | null
+  day: PlanDayInfo | null
   /** Bloques "no cumplido" del último año (para contar las veces por tarea). */
   missed: Awaited<ReturnType<typeof listMissedBlocks>>
 }
 
 /**
- * Plan del día de FLOCK (simulación): bloques de trabajo para hoy según el
- * puntaje de las tareas, el horario y las reuniones de Outlook. No escribe
- * nada en Outlook ni en Jira.
+ * Plan del día de FLOCK: bloques de trabajo para hoy según el puntaje de las
+ * tareas, el horario, las reuniones de Outlook y los recordatorios del
+ * Calendario GEM. No escribe nada en Jira; en Outlook, solo si se activa en Horario.
  */
 export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; userId: string }) {
   const today = todayKey()
@@ -98,10 +100,15 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
     setWorking(true)
     setNotice(null)
     try {
-      await recalculateToday(tasks, userId)
+      const result = await recalculateToday(tasks, userId)
       setLoaded(await load())
       setError(null)
-      setNotice('Plan recalculado. Se respetaron el bloque en curso, lo de la próxima hora y lo ya marcado.')
+      setNotice(
+        describeRecalculation(
+          'Plan recalculado. Se respetaron el bloque en curso, lo de la próxima hora y lo ya marcado.',
+          result,
+        ),
+      )
     } catch (err) {
       setError(toSpanishMessage(err))
     } finally {
@@ -214,7 +221,7 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
             </div>
             <div className={`card ${styles.stat}`}>
               <strong>{formatDuration(meetingMinutes)}</strong>
-              <span>en reuniones de Outlook</span>
+              <span>en reuniones y recordatorios</span>
             </div>
             <div className={`card ${styles.stat}`} data-tone="plan">
               <strong>{formatDuration(planned)}</strong>
@@ -228,7 +235,7 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
 
           {!tasks && (
             <p className="alert alert-warning">
-              No se pudieron consultar las tareas de Jira: se muestra el plan guardado, sin títulos.
+              No se pudieron consultar las tareas de Jira: se muestra el plan guardado.
             </p>
           )}
 
@@ -276,7 +283,7 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
                         </a>
                       ) : (
                         <span className={styles.title}>
-                          {tasks ? 'Ya no está abierta en Jira (o ya no está asignada a usted).' : block.task_key}
+                          {tasks ? 'Ya no está abierta en Jira (o ya no está asignada a usted).' : (block.task_title ?? block.task_key)}
                         </span>
                       )}
                     </div>

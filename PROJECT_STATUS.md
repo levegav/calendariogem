@@ -21,6 +21,7 @@
 | 13 | Avisos y notificaciones de las reuniones de Outlook | Terminada (aprobada) |
 | 14 | FLOCK: tareas de Jira (solo lectura, en vivo) | Terminada (aprobada) |
 | 15 | FLOCK: simulación del plan del día (sin escribir en Outlook) | Terminada (aprobada) |
+| 16 | FLOCK: escribir el plan en Outlook, pasar a otro día, recordatorios del Calendario GEM | Terminada (en revisión) |
 | Posteriores | Recurrencia, exportar a Excel, feriados, sincronización con Google | — |
 
 Regla: no se empieza una fase sin la autorización explícita del usuario.
@@ -755,6 +756,17 @@ Pedido: que FLOCK arme cada día laboral un plan de bloques de trabajo con las t
 - Después de "Sí se cumplió": en **Tareas** ese bloque muestra solo **No cumplido**, por si se tocó por error (lo regresa a gris con "Sí se cumplió" y el conteo vuelve a subir); Recalcular queda solo arriba, junto a Horario. En el **detalle del bloque en el calendario** muestra solo **Recalcular** (siempre, aunque la tarea no tenga otro bloque más tarde) y **Abrir en Jira**. Se recuerda en el dispositivo qué bloques se confirmaron así.
 - Limpieza visual (pedido de Luis): se quitaron la línea de cuenta, sitio y hora de actualización bajo "Tareas", la línea "Simulación… Plan armado/recalculado a las…", el texto sobre qué se guarda y la línea de puntaje de cada bloque. El desglose del puntaje queda al pasar el mouse por la clave de la tarea (y en el detalle del bloque en el calendario).
 - Solo cambia la app (sin migraciones). `npm run check`: 263 pruebas, lint, tipos y build. Capturas en local (marcar, recalcular, bloque gris y su detalle).
+
+## Fase 16: FLOCK escribe el plan en Outlook (07/12/2026, en revisión)
+
+Decisiones de Luis: asunto "FLOCK · clave · título" (se guarda el título; la empresa autorizó guardar datos y no se usa IA), **Tentativo**, interruptor apagado por defecto, piloto en el calendario de Luis antes del usuario final; Recalcular pasa al próximo día lo que no cabe hoy, con aviso de día y hora; los recordatorios del Calendario GEM restan tiempo como las reuniones; no se leen correos.
+
+- **Migración `20261208120000_flock_outlook.sql`:** `flock_settings.write_outlook`; `flock_plan_days.complete` (día futuro con bloques pasados por Recalcular); en `flock_plan_blocks`, `task_title`, `outlook_id` y `outlook_removed`; `flock_save_plan` nuevo (acepta bloques de hasta 14 días adelante al recalcular y completa un día "incompleto" quitando las tareas cerradas); `private.flock_outlook_cleanup` + disparador al apagar el interruptor o quitar FLOCK; `flock_outlook_targets` y `flock_outlook_save` (solo service_role).
+- **Función `outlook-agent`:** `targets` devuelve también `flock` (citas que debe tener cada calendario); acción nueva `flock` para informar ids creados, citas borradas por la persona y limpieza terminada.
+- **Script de la VM 1.2:** después de leer, deja cada calendario con las citas de FLOCK que dice la app (crea, mueve, borra; Tentativo, sin alarma, `SendToNone`, marca `FlockBlockId`); ignora las citas de FLOCK al leer reuniones. Sin permiso de Editor lo anota en el registro y sigue con los demás.
+- **App:** planificador con recordatorios del Calendario GEM (con hora de fin, propios o etiquetados) y `planLater` (hasta 5 días laborales); aviso al recalcular en Tareas y en el calendario; interruptor en Horario; título guardado cuando Jira no responde; el detalle del bloque dice si está en Outlook.
+- **Pruebas:** pgTAP 363 (31 nuevas en `13_flock_outlook`), script 49 (11 nuevas, en PowerShell 5.1 y 7), `npm run check` 269 (lint, tipos y build); integración del plan con RLS real. La función se probó en local contra la base: lista, informe, apagado y limpieza, y rechazo sin token. Capturas en local (Horario, aviso de Recalcular a las 4:20 p. m., bloque en el día siguiente después de una reunión de Outlook y un recordatorio).
+- **Pendiente para probar en real:** TI da Editor a `svccalendario` sobre el calendario de Luis; copiar el script 1.2 a la VM; encender el interruptor solo para Luis.
 
 ## Lista de verificación de la entrega
 
