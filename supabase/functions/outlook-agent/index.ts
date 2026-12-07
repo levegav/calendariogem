@@ -60,7 +60,8 @@ const optionalText = (value: unknown, max: number): string | null =>
 
 Deno.serve(async (req) => {
   const json = (status: number, body: unknown) =>
-    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+    // charset: Windows PowerShell 5.1 (la VM) sin él lee el texto como Latin-1 ("Â·", "Ã³").
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } })
 
   // Solo la llama el script de la oficina, nunca un navegador.
   if (req.headers.get('Origin')) return json(403, { error: 'Origen no permitido.' })

@@ -2,7 +2,7 @@
 -- día siguiente "incompleto", y lo que el agente escribe en Outlook.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(31);
+select plan(35);
 
 insert into auth.users (id, email, aud, role) values
   ('f8888888-8888-8888-8888-888888888888', 'po.piloto@calendariogem.local', 'authenticated', 'authenticated'),
@@ -218,6 +218,28 @@ select throws_ok(
 select throws_ok(
   $$update public.flock_plan_blocks set outlook_id = 'X'$$,
   '42501', null, 'Ni cambia la cita de un bloque'
+);
+
+-- Completar los títulos que faltan (bloques de antes de la fase 16)
+select is(
+  public.flock_fill_titles(jsonb_build_array(
+    jsonb_build_object('task_key', 'OPS-1', 'task_title', '  Integración con año  '),
+    jsonb_build_object('task_key', 'OPS-5', 'task_title', 'Otro título'))),
+  1, 'Completa solo los bloques sin título'
+);
+select results_eq(
+  $$select task_key, task_title from public.flock_plan_blocks order by start_at$$,
+  $$values ('OPS-1', 'Integración con año'), ('OPS-5', 'Nueva')$$,
+  'Pone el título que faltaba y no cambia los que ya tenían'
+);
+select throws_ok(
+  $$select public.flock_fill_titles('{}')$$,
+  'P0001', null, 'La lista debe ser un arreglo'
+);
+select set_config('request.jwt.claims', '{"sub":"f8888888-8888-8888-8888-888888888888","role":"authenticated"}', true);
+select throws_ok(
+  $$select public.flock_fill_titles('[]')$$,
+  '42501', null, 'Sin FLOCK no completa títulos'
 );
 reset role;
 

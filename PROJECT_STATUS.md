@@ -768,6 +768,12 @@ Decisiones de Luis: asunto "FLOCK · clave · título" (se guarda el título; la
 - **Pruebas:** pgTAP 363 (31 nuevas en `13_flock_outlook`), script 49 (11 nuevas, en PowerShell 5.1 y 7), `npm run check` 269 (lint, tipos y build); integración del plan con RLS real. La función se probó en local contra la base: lista, informe, apagado y limpieza, y rechazo sin token. Capturas en local (Horario, aviso de Recalcular a las 4:20 p. m., bloque en el día siguiente después de una reunión de Outlook y un recordatorio).
 - **Pendiente para probar en real:** TI da Editor a `svccalendario` sobre el calendario de Luis; copiar el script 1.2 a la VM; encender el interruptor solo para Luis.
 
+## Ajuste del 07/12/2026: nombres correctos en Outlook (publicado)
+
+- Las citas salían como "FLOCK Â· IP-4": la función `outlook-agent` respondía sin `charset=utf-8` y Windows PowerShell 5.1 (la VM) leía el texto como Latin-1 (también rompía tildes y ñ). Ahora responde con `application/json; charset=utf-8`; probado con PowerShell 5.1. El agente renombra solo las citas que ya estaban (no hay que tocar la VM).
+- Los bloques armados antes de la fase 16 no tenían título. Migración `20261208130000_flock_titulos.sql`: `flock_fill_titles` completa el título de los bloques propios de hoy en adelante que no lo tienen; la app la llama al tener las tareas de Jira (Tareas y calendario).
+- Pruebas: pgTAP 367 (4 nuevas), `npm run check` 269.
+
 ## Lista de verificación de la entrega
 
 - [x] Fases 0 a 8 aprobadas: proyecto entregado (2026-11-17).

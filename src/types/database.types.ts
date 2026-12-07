@@ -444,6 +444,9 @@ isOneToOne: false
 "flock_delete_jira":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"flock_fill_titles":
+{ Args: { "p_titles": Json }; Returns: number
+                           },
 "flock_jira_credentials":
 { Args: { "p_user_id": string }; Returns: {
               "email": string,"site": string,"token": string
