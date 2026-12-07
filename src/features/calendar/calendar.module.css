@@ -1397,6 +1397,20 @@ button.dayHeader:hover .dayHeaderNumber[data-today='true'] {
   text-decoration-thickness: 2px;
 }
 
+.block[data-plan='no_cumplido'] {
+  border-color: color-mix(in srgb, var(--color-muted) 45%, transparent);
+  background: color-mix(in srgb, var(--color-muted) 12%, var(--color-surface));
+  color: var(--color-muted);
+}
+
+.block[data-plan='no_cumplido']:hover {
+  background: color-mix(in srgb, var(--color-muted) 20%, var(--color-surface));
+}
+
+.block[data-plan='no_cumplido'] .chipDot {
+  background: var(--color-muted);
+}
+
 .blockTime :global(.miss-tag) {
   font-size: 0.64rem;
   line-height: 1.35;

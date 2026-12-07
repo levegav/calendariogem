@@ -3,7 +3,7 @@ import { Modal } from '../../components/Modal'
 import { formatTime, toCostaRica, todayKey } from '../../lib/dates'
 import { toSpanishMessage } from '../../lib/errors'
 import type { BlockStatus } from '../flock/plan'
-import { describeScore, formatDuration, scoreTask } from '../flock/planner'
+import { describeScore, formatDuration, LATER_BLOCK_NOTICE, scoreTask } from '../flock/planner'
 import styles from './EventDetailsDialog.module.css'
 import { JIRA_COLOR } from './jira'
 import type { CalendarEvent } from './types'
@@ -19,21 +19,27 @@ export function PlanBlockDialog({
   event,
   onClose,
   onMark,
+  hasLaterBlock = false,
 }: {
   event: CalendarEvent
   onClose: () => void
   onMark: (status: BlockStatus) => Promise<void>
+  /** La tarea ya tiene otro bloque pendiente más tarde (el que creó Recalcular). */
+  hasLaterBlock?: boolean
 }) {
   const { block, task, miss } = event.plan!
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
   const start = toCostaRica(block.start_at).minutes
 
   async function mark(status: BlockStatus) {
     setSaving(true)
     setError(null)
     try {
+      const wasMissed = block.status === 'no_cumplido'
       await onMark(block.status === status ? 'planeado' : status)
+      setNotice(wasMissed && hasLaterBlock ? LATER_BLOCK_NOTICE : null)
     } catch (err) {
       setError(toSpanishMessage(err))
     } finally {
@@ -48,24 +54,31 @@ export function PlanBlockDialog({
       accentColor={JIRA_COLOR}
       footer={
         <>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            aria-pressed={block.status === 'cumplido'}
-            disabled={saving}
-            onClick={() => void mark('cumplido')}
-          >
-            Cumplido
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            aria-pressed={block.status === 'no_cumplido'}
-            disabled={saving}
-            onClick={() => void mark('no_cumplido')}
-          >
-            No cumplido
-          </button>
+          {block.status === 'no_cumplido' ? (
+            <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => void mark('cumplido')}>
+              Sí se cumplió
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-pressed={block.status === 'cumplido'}
+                disabled={saving}
+                onClick={() => void mark('cumplido')}
+              >
+                Cumplido
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={saving}
+                onClick={() => void mark('no_cumplido')}
+              >
+                No cumplido
+              </button>
+            </>
+          )}
           {task && (
             <a className="btn btn-primary" href={task.url} target="_blank" rel="noopener noreferrer">
               Abrir en Jira
@@ -78,6 +91,11 @@ export function PlanBlockDialog({
         {error && (
           <p className="alert alert-error" role="alert">
             {error}
+          </p>
+        )}
+        {notice && (
+          <p className="alert alert-warning" role="status">
+            {notice}
           </p>
         )}
         <div className={styles.meta}>

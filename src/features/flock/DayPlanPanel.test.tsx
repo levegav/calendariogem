@@ -139,8 +139,24 @@ describe('Plan del día (FLOCK)', () => {
     await userEvent.click(within(item).getByRole('button', { name: 'No cumplido' }))
     expect(setBlockStatus).toHaveBeenCalledWith(1, 'no_cumplido')
     expect(within(item).getByText('No cumplido · 2.ª vez')).toBeInTheDocument()
-    await userEvent.click(within(item).getByRole('button', { name: 'No cumplido' }))
-    expect(within(item).getByText('No se ha cumplido 1 vez')).toBeInTheDocument()
+    // Queda inactivo: solo se puede confirmar que al final sí se cumplió.
+    expect(within(item).queryByRole('button', { name: 'Cumplido' })).not.toBeInTheDocument()
+    await userEvent.click(within(item).getByRole('button', { name: 'Sí se cumplió' }))
+    expect(setBlockStatus).toHaveBeenLastCalledWith(1, 'cumplido')
+    expect(within(item).queryByText(/No cumplido ·/)).not.toBeInTheDocument()
+    expect(within(item).getByRole('button', { name: 'Cumplido' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('si un bloque inactivo sí se cumplió y la tarea ya tenía otro más tarde, lo avisa', async () => {
+    vi.mocked(listPlanBlocks).mockResolvedValue([
+      { ...block(1, 'LEG-1', 480, 65), status: 'no_cumplido' },
+      block(3, 'LEG-1', 660, 65),
+    ])
+    vi.mocked(listMissedBlocks).mockResolvedValue([{ id: 1, task_key: 'LEG-1', start_at: fromCostaRica(today, 480) }])
+    renderPlan()
+    await userEvent.click(await screen.findByRole('button', { name: 'Sí se cumplió' }))
+    expect(setBlockStatus).toHaveBeenCalledWith(1, 'cumplido')
+    expect(await screen.findByRole('status')).toHaveTextContent('Esta tarea ya tiene otro bloque más tarde')
   })
 
   it('marca un bloque como cumplido y lo puede desmarcar', async () => {

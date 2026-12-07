@@ -85,6 +85,22 @@
   color: var(--color-muted);
 }
 
+/* No cumplido: bloque "inactivo" en gris (queda como registro). */
+.block[data-status='no_cumplido'] {
+  background: color-mix(in srgb, var(--color-muted) 10%, var(--color-surface));
+  box-shadow: none;
+}
+
+.block[data-status='no_cumplido']::before {
+  background: color-mix(in srgb, var(--color-muted) 55%, transparent);
+}
+
+.block[data-status='no_cumplido'] .title,
+.block[data-status='no_cumplido'] .key,
+.block[data-status='no_cumplido'] .time strong {
+  color: var(--color-muted);
+}
+
 /* Etiqueta de las veces que no se cumplió. */
 .miss {
   display: inline-flex;

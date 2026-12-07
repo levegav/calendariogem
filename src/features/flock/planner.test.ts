@@ -4,6 +4,7 @@ import type { CalendarEvent } from '../calendar/types'
 import {
   businessDaysUntil,
   countMisses,
+  hasLaterPlannedBlock,
   missLabel,
   busyFromMeetings,
   DEFAULT_SETTINGS,
@@ -300,5 +301,21 @@ describe('FLOCK: veces que no se cumplió', () => {
     expect(missLabel({ id: 21, task_key: 'LEG-1', status: 'planeado' }, misses)).toBe('No se ha cumplido 1 vez')
     expect(missLabel({ id: 22, task_key: 'LIT-88', status: 'cumplido' }, misses)).toBeNull()
     expect(missLabel({ id: 23, task_key: 'OPS-7', status: 'planeado' }, misses)).toBeNull()
+  })
+})
+
+describe('FLOCK: bloque inactivo que sí se cumplió', () => {
+  const b = (id: number, key: string, hour: number, status: 'planeado' | 'cumplido' | 'no_cumplido') => ({
+    id,
+    task_key: key,
+    start_at: `2026-12-07T${String(hour + 6).padStart(2, '0')}:00:00Z`,
+    status,
+  })
+  it('detecta si la tarea ya tiene otro bloque pendiente más tarde', () => {
+    const missed = b(1, 'IP-4', 11, 'no_cumplido')
+    expect(hasLaterPlannedBlock([missed, b(2, 'IP-4', 13, 'planeado')], missed)).toBe(true)
+    expect(hasLaterPlannedBlock([missed, b(2, 'IP-4', 13, 'cumplido')], missed)).toBe(false)
+    expect(hasLaterPlannedBlock([missed, b(2, 'IP-7', 13, 'planeado')], missed)).toBe(false)
+    expect(hasLaterPlannedBlock([b(2, 'IP-4', 9, 'planeado'), missed], missed)).toBe(false)
   })
 })

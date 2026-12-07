@@ -21,6 +21,8 @@ import {
 import {
   busyFromMeetings,
   countMisses,
+  hasLaterPlannedBlock,
+  LATER_BLOCK_NOTICE,
   missLabel,
   describeScore,
   formatDuration,
@@ -109,6 +111,9 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
     const next = block.status === status ? 'planeado' : status
     try {
       await setBlockStatus(block.id, next)
+      // Un bloque inactivo que al final sí se cumplió: avisa si Recalcular ya le había dado otro espacio.
+      const wasMissed = block.status === 'no_cumplido' && next === 'cumplido'
+      setNotice(wasMissed && loaded && hasLaterPlannedBlock(loaded.blocks, block) ? LATER_BLOCK_NOTICE : null)
       setLoaded(
         (prev) =>
           prev && {
@@ -139,7 +144,8 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
   const workday = settings.workdays.includes(weekday(today))
   const { busy, dayOff } = busyFromMeetings(meetings, today)
   const freeMinutes = totalMinutes(freeWindows(settings, busy, settings.work_start))
-  const planned = blocks.reduce((sum, b) => sum + b.minutes, 0)
+  // Lo no cumplido queda como registro (inactivo): no cuenta como tiempo planeado.
+  const planned = blocks.filter((b) => b.status !== 'no_cumplido').reduce((sum, b) => sum + b.minutes, 0)
   const target = plannable(freeMinutes, settings)
   const meetingMinutes = totalMinutes(busy)
 
@@ -282,22 +288,33 @@ export function DayPlanPanel({ tasks, userId }: { tasks: JiraTask[] | null; user
                       </p>
                     </div>
                     <div className={styles.marks} role="group" aria-label={`Resultado de ${block.task_key}`}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        aria-pressed={block.status === 'cumplido'}
-                        onClick={() => void mark(block, 'cumplido')}
-                      >
-                        Cumplido
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        aria-pressed={block.status === 'no_cumplido'}
-                        onClick={() => void mark(block, 'no_cumplido')}
-                      >
-                        No cumplido
-                      </button>
+                      {block.status === 'no_cumplido' ? (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => void mark(block, 'cumplido')}
+                        >
+                          Sí se cumplió
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            aria-pressed={block.status === 'cumplido'}
+                            onClick={() => void mark(block, 'cumplido')}
+                          >
+                            Cumplido
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => void mark(block, 'no_cumplido')}
+                          >
+                            No cumplido
+                          </button>
+                        </>
+                      )}
                     </div>
                   </li>
                 )

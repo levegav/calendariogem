@@ -338,6 +338,23 @@ export function missLabel(block: Pick<PlanBlock, 'id' | 'task_key' | 'status'>, 
   return null
 }
 
+/** Aviso al marcar "Sí se cumplió" en un bloque inactivo cuya tarea ya tiene otro bloque más tarde. */
+export const LATER_BLOCK_NOTICE = 'Esta tarea ya tiene otro bloque más tarde. Toque Recalcular si quiere liberar ese espacio.'
+
+/** ¿La tarea del bloque tiene otro bloque pendiente más tarde (p. ej., el que creó Recalcular)? */
+export function hasLaterPlannedBlock(
+  blocks: Pick<PlanBlock, 'id' | 'task_key' | 'start_at' | 'status'>[],
+  block: Pick<PlanBlock, 'id' | 'task_key' | 'start_at'>,
+): boolean {
+  return blocks.some(
+    (b) =>
+      b.id !== block.id &&
+      b.task_key === block.task_key &&
+      b.status === 'planeado' &&
+      Date.parse(b.start_at) > Date.parse(block.start_at),
+  )
+}
+
 /** "1 h 30 min", "45 min", "2 h". */
 export function formatDuration(minutes: number): string {
   const h = Math.floor(minutes / 60)

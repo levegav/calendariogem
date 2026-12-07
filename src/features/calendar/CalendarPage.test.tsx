@@ -768,6 +768,8 @@ describe('CalendarPage', () => {
       await userEvent.click(within(dialog).getByRole('button', { name: 'No cumplido' }))
       expect(setBlockStatus).toHaveBeenCalledWith(7, 'no_cumplido')
       expect(within(dialog).getByText('No cumplido · 2.ª vez')).toBeInTheDocument()
+      expect(within(dialog).getByRole('button', { name: 'Sí se cumplió' })).toBeInTheDocument()
+      expect(within(dialog).queryByRole('button', { name: 'Cumplido' })).not.toBeInTheDocument()
       await userEvent.keyboard('{Escape}')
       expect(within(screen.getByRole('button', { name: /IP-2 · Test proyecto, .*Plan FLOCK/ })).getByText('No cumplido · 2.ª vez')).toBeInTheDocument()
     })

@@ -21,7 +21,7 @@ import { useAuth } from '../auth/AuthContext'
 import { listCategories, type Category } from '../categories/api'
 import { fetchTasks } from '../flock/api'
 import { ensureTodayPlan, listMissedBlocks, listPlanBlocks, setBlockStatus, type PlanBlock } from '../flock/plan'
-import { countMisses, missLabel } from '../flock/planner'
+import { countMisses, hasLaterPlannedBlock, missLabel } from '../flock/planner'
 import type { JiraTask } from '../flock/tasks'
 import { useNotifications } from '../notifications/NotificationsContext'
 import {
@@ -603,6 +603,7 @@ export function CalendarPage() {
       {dialog?.type === 'details' && dialog.event.plan && (
         <PlanBlockDialog
           event={dialog.event}
+          hasLaterBlock={hasLaterPlannedBlock(planBlocks, dialog.event.plan.block)}
           onClose={() => setDialog(null)}
           onMark={async (status) => {
             const block = dialog.event.plan!.block

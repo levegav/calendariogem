@@ -746,6 +746,14 @@ Pedido: que FLOCK arme cada día laboral un plan de bloques de trabajo con las t
 - **Bloques pendientes de una tarea que ya falló:** etiqueta amarilla, por ejemplo "No se ha cumplido 2 veces".
 - Solo cambia la app (sin migraciones). Pruebas: 5 nuevas (cálculo, conteo, pantalla del plan y calendario). `npm run check`: 261 pruebas, lint, tipos y build. Capturas en local.
 
+## Ajuste del 07/12/2026: bloques no cumplidos como "inactivos" (en revisión)
+
+- Pedido de Luis: al marcar "No cumplido" y recalcular, el bloque original seguía viéndose como uno más y parecía otra tarea.
+- Ahora el bloque no cumplido queda **inactivo en gris** (sin violeta ni rayas), con su etiqueta "No cumplido · N.ª vez", en Plan del día y en el calendario.
+- En lugar de "Cumplido" / "No cumplido" tiene un solo botón: **Sí se cumplió** (pasa a cumplido y el conteo baja). Si la tarea ya tenía otro bloque más tarde, avisa: "Esta tarea ya tiene otro bloque más tarde. Toque Recalcular si quiere liberar ese espacio." No se borra nada solo.
+- Lo no cumplido ya no suma en las horas "planeadas" del resumen.
+- Solo cambia la app (sin migraciones). `npm run check`: 263 pruebas, lint, tipos y build. Capturas en local (marcar, recalcular, bloque gris y su detalle).
+
 ## Lista de verificación de la entrega
 
 - [x] Fases 0 a 8 aprobadas: proyecto entregado (2026-11-17).
