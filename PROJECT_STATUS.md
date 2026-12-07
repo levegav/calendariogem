@@ -20,7 +20,7 @@
 | 12 | Reuniones de Outlook (un solo sentido, solo lectura) | Terminada (aprobada) |
 | 13 | Avisos y notificaciones de las reuniones de Outlook | Terminada (aprobada) |
 | 14 | FLOCK: tareas de Jira (solo lectura, en vivo) | Terminada (aprobada) |
-| 15 | FLOCK: simulación del plan del día (sin escribir en Outlook) | Terminada en local (en revisión) |
+| 15 | FLOCK: simulación del plan del día (sin escribir en Outlook) | Publicada (falta la prueba real) |
 | Posteriores | Recurrencia, exportar a Excel, feriados, sincronización con Google | — |
 
 Regla: no se empieza una fase sin la autorización explícita del usuario.
@@ -706,7 +706,7 @@ Pedido: primera fase de FLOCK (priorizar tareas de Jira y, más adelante, planif
 - Publicado el 07/12/2026 con Luis de acuerdo (push a `main`; sin cambios en la base de datos). Luis lo confirmó en producción y lo aprobó el 07/12/2026 (ya con violeta y borde de puntos redondos).
 - Pruebas: 5 nuevas en `CalendarPage.test.tsx`. `npm run check`: 228 pruebas, lint, tipos y build. Capturas en local: mes, detalle, semana en oscuro y día en celular.
 
-## Fase 15: FLOCK, plan del día (simulación) (07/12/2026, en revisión)
+## Fase 15: FLOCK, plan del día (simulación) (07/12/2026, publicada)
 
 Pedido: que FLOCK arme cada día laboral un plan de bloques de trabajo con las tareas de Jira, restando las reuniones de Outlook y dejando una reserva, **sin escribir nada en Outlook ni en Jira**. Las pruebas reales se hacen con la cuenta de Luis (piloto).
 
@@ -736,7 +736,7 @@ Pedido: que FLOCK arme cada día laboral un plan de bloques de trabajo con las t
 - `npm run check`: 256 pruebas (15 del cálculo, 1 nueva de `jira.ts`, 7 de la pantalla del plan, 5 del calendario), lint, tipos y build.
 - Integración: horario y plan por la API con RLS real (congelado, aislamiento entre usuarios, marcar, rechaza texto en la clave). Todas: 31.
 - Capturas en local (con reloj simulado a las 7:45 a. m. y dos reuniones de ejemplo): plan en claro y oscuro, bloque cumplido, horario, celular (sin desbordes), semana con bloques y reuniones, detalle del bloque y día en celular oscuro.
-- Para publicar hace falta el **hotspot** (migración) y desplegar `flock-jira`.
+- Publicada el 07/12/2026: migración aplicada en el proyecto real (con el hotspot), `flock-jira` desplegada (sin sesión responde 401) y app en Cloudflare. Falta la prueba real con la cuenta de Luis.
 
 ## Lista de verificación de la entrega
 
