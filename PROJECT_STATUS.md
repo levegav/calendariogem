@@ -796,7 +796,7 @@ Decisiones de Luis (las recomendadas): el Slip se escribe solo en la app y se co
 
 ## Ajuste del 07/12/2026: la nota del Slip como comentario en Jira (publicado)
 
-- Pedido de Luis: la nota solo se veía en la pestaña "All" de Jira (es el comentario del registro de tiempo). Ahora, si el Slip tiene nota, FLOCK publica además un comentario normal en la tarea (pestaña "Comments"): "Trabajo registrado desde FLOCK: 45 min, el 7/12/2026 a las 8:00 a. m." y la nota. Sin nota no se publica nada. Al ajustar la nota se edita; al quitarla o borrar el Slip, se borra. Jira avisa del comentario a quienes siguen la tarea.
+- Pedido de Luis: la nota solo se veía en la pestaña "All" de Jira (es el comentario del registro de tiempo). Ahora, si el Slip tiene nota, FLOCK publica además un comentario normal en la tarea (pestaña "Comments") con solo la nota, como si se escribiera en Jira (el 08/12 se quitó el encabezado "Trabajo registrado desde FLOCK: …" a pedido de Luis). Sin nota no se publica nada. Al ajustar la nota se edita; al quitarla o borrar el Slip, se borra. Jira avisa del comentario a quienes siguen la tarea.
 - Migración `20261209130000_flock_slip_comentarios.sql`: columna `flock_slips.jira_comment_id`; `flock_slip_jira` recibe también el id del comentario. Cambió `flock-jira`; la VM no cambia.
 - Pruebas: pgTAP 393, `npm run check` 288; la función se probó en local.
 

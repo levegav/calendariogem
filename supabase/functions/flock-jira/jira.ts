@@ -219,34 +219,13 @@ export function describeWorklogError(status: number): { status: ConnectionStatus
   return describeHttpError(status)
 }
 
-/** "7/12/2026 a las 8:00 a. m." en hora de Costa Rica (UTC−6). */
-export function describeStart(iso: string): string {
-  const local = new Date(Date.parse(iso) - 6 * 3_600_000)
-  const hours = local.getUTCHours()
-  const minutes = String(local.getUTCMinutes()).padStart(2, '0')
-  const hour12 = hours % 12 === 0 ? 12 : hours % 12
-  const date = `${local.getUTCDate()}/${local.getUTCMonth() + 1}/${local.getUTCFullYear()}`
-  return `${date} a la${hour12 === 1 ? '' : 's'} ${hour12}:${minutes} ${hours < 12 ? 'a. m.' : 'p. m.'}`
-}
-
-/** "45 min", "1 h", "1 h 30 min". */
-export function describeMinutes(minutes: number): string {
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`
-}
-
 /**
  * Comentario de la tarea con la nota del Slip (pestaña "Comments" de Jira):
- * una línea con cuánto y cuándo, y la nota. null si no hay nota.
+ * solo la nota, como si se escribiera en Jira. null si no hay nota.
  */
-export function commentBody(startAt: string, minutes: number, note: string | null): Record<string, unknown> | null {
+export function commentBody(note: string | null): Record<string, unknown> | null {
   const text = note?.trim()
-  if (!text) return null
-  return {
-    // La hora ya termina en punto ("a. m."): no se repite.
-    body: adfText(`Trabajo registrado desde FLOCK: ${describeMinutes(minutes)}, el ${describeStart(startAt)}\n${text}`),
-  }
+  return text ? { body: adfText(text) } : null
 }
 
 /** Id del comentario que devuelve Jira al crearlo. */

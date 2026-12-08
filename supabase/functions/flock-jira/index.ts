@@ -177,7 +177,7 @@ async function removeComment(site: string, auth: string, key: string, id: string
  * su id (null = sin comentario).
  */
 async function pushComment(site: string, auth: string, slip: Slip, previous: Slip | null): Promise<string | null> {
-  const body = commentBody(slip.start_at, slip.minutes, slip.note)
+  const body = commentBody(slip.note)
   const oldId = previous?.jira_comment_id ?? null
   const sameTask = previous?.task_key === slip.task_key
   if (!body) {
