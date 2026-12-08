@@ -45,7 +45,7 @@ const BLOCK_COLUMNS = 'id, plan_date, task_key, task_title, start_at, minutes, s
 export async function getSettings(): Promise<FlockSettings> {
   const { data, error } = await supabase
     .from('flock_settings')
-    .select('workdays, work_start, work_end, lunch_start, lunch_end, reserve_pct, block_minutes, write_outlook')
+    .select('workdays, work_start, work_end, lunch_start, lunch_end, reserve_pct, block_minutes, write_outlook, notify_start, notify_end')
     .maybeSingle()
   if (error) throw error
   return data ?? DEFAULT_SETTINGS

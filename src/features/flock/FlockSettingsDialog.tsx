@@ -144,6 +144,27 @@ export function FlockSettingsDialog({
           aplican al recalcular o desde mañana.
         </p>
 
+        <fieldset className={styles.daysField}>
+          <legend>Avisos diarios en la campana</legend>
+          <div className={styles.row}>
+            <NoticeTime
+              label="Al empezar el día"
+              timeLabel="Hora del aviso de inicio"
+              value={values.notify_start}
+              fallback={DEFAULT_SETTINGS.notify_start as number}
+              onChange={(m) => set('notify_start', m)}
+            />
+            <NoticeTime
+              label="Al cerrar el día"
+              timeLabel="Hora del aviso de cierre"
+              value={values.notify_end}
+              fallback={DEFAULT_SETTINGS.notify_end as number}
+              onChange={(m) => set('notify_end', m)}
+            />
+          </div>
+          <p className="muted">Solo en sus días de trabajo.</p>
+        </fieldset>
+
         <label className="check-row">
           <input
             type="checkbox"
@@ -168,5 +189,30 @@ export function FlockSettingsDialog({
         </div>
       </form>
     </Modal>
+  )
+}
+
+/** Hora de un aviso diario, con su casilla para apagarlo. */
+function NoticeTime({
+  label,
+  timeLabel,
+  value,
+  fallback,
+  onChange,
+}: {
+  label: string
+  timeLabel: string
+  value: number | null
+  fallback: number
+  onChange: (minutes: number | null) => void
+}) {
+  return (
+    <div className="stack">
+      <label className="check-row">
+        <input type="checkbox" checked={value !== null} onChange={(e) => onChange(e.target.checked ? fallback : null)} />
+        <span className="check-row-title">{label}</span>
+      </label>
+      {value !== null && <TimeInput label={timeLabel} value={value} options={TIME_OPTIONS} onChange={onChange} />}
+    </div>
   )
 }

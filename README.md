@@ -100,7 +100,7 @@ Las reuniones del calendario de Outlook de cada persona se ven en el Calendario 
 - Las citas de FLOCK no aparecen en Outlook: en el registro de la VM sale "FLOCK …: falta el permiso de Editor de svccalendario sobre este calendario", o la VM todavía tiene el script 1.1 (ver `private.outlook_agent.version`).
 - "Exchange no aceptó la cuenta de la tarea": falta `neptune.gemconsulting.inc` en `BackConnectionHostNames` (loopback check), la tarea no está corriendo como `svccalendario`, o cambió su contraseña (actualizarla en la tarea programada).
 
-## FLOCK: tareas de Jira, plan del día y trabajo registrado (Fases 14 a 17)
+## FLOCK: tareas de Jira, plan del día y trabajo registrado (Fases 14 a 18)
 
 Módulo para priorizar el trabajo con las tareas de **Jira Cloud**. En Jira solo **registra el trabajo** (registro de tiempo) y **cierra una tarea si la persona lo confirma**; en Outlook escribe el plan y el trabajo registrado, si la persona lo activa.
 
@@ -122,6 +122,7 @@ Módulo para priorizar el trabajo con las tareas de **Jira Cloud**. En Jira solo
   - a **Outlook**, si está encendido "Escribir el plan en Outlook", como cita pasada "Slip · clave · título" en **Libre** (script 1.3, marca `FlockSlipId`), de los últimos 30 días.
   - Se puede registrar trabajo de hoy o de los últimos 60 días, de 5 a 720 minutos. Los de más de un año se borran solos.
 - **Cerrar en Jira (Fase 17):** bajo un bloque cumplido sale "¿La tarea quedó terminada?" con **Cerrar en Jira**; pide confirmación y pasa la tarea a un estado terminado. Si el flujo de Jira pide datos para cerrarla o no tiene un paso directo, avisa que se cierre en Jira.
+- **Avisos diarios (Fase 18):** en **Horario → Avisos diarios en la campana**, cada persona elige la hora del aviso **al empezar el día** (9:00 por defecto) y **al cerrar el día** (18:00), o los apaga. Llegan a la campana solo en sus días de trabajo, aunque no haya nada pendiente, y abren **Tareas → Plan del día**. Solo llevan números (bloques, tiempo, cumplidos, sin marcar). Los manda pg_cron (`flock-avisos-diarios`, cada minuto, `private.fire_flock_daily_notices`): uno por día y momento, y si no salió en los 10 minutos siguientes a su hora no se manda tarde.
 - Si la empresa restringe por IP el acceso a Atlassian, la consulta desde Supabase falla con "sin permiso". La alternativa sería leer Jira desde el agente de la VM.
 - Desplegar la función: `npx supabase functions deploy flock-jira` (con `verify_jwt = false` en `config.toml`, porque la sesión se valida adentro). Las fases 16 y 17 también cambiaron `outlook-agent`.
 

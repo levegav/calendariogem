@@ -148,6 +148,24 @@ describe('NotificationsProvider y campana', () => {
     expect(router.state.location.search).toBe('?vista=dia&fecha=2026-11-18')
   })
 
+  it('el aviso diario de FLOCK sale como mensaje breve y abre el plan del día', async () => {
+    vi.mocked(listNotifications).mockResolvedValue([])
+    const router = renderApp()
+    await screen.findAllByRole('button', { name: 'Notificaciones' })
+
+    const data = { momento: 'inicio' as const, fecha: '2026-12-07', con_plan: false, bloques: 0, minutos: 0 }
+    vi.mocked(listNotifications).mockResolvedValue([
+      fake({ id: 12, kind: 'flock', actor: null, reminder_id: null, reminder_title: 'FLOCK', data }),
+    ])
+    await act(async () => pushInsert())
+
+    const toasts = screen.getByRole('status', { name: 'Notificaciones nuevas' })
+    await userEvent.click(await within(toasts).findByRole('button', { name: /Abra FLOCK para armar su plan de hoy/ }))
+    expect(markNotificationsRead).toHaveBeenCalledWith([12])
+    expect(router.state.location.pathname).toBe('/tareas')
+    expect(router.state.location.search).toBe('?vista=plan')
+  })
+
   it('sin notificaciones lo indica', async () => {
     vi.mocked(listNotifications).mockResolvedValue([])
     renderApp()

@@ -335,9 +335,23 @@ describe('Plan del día (FLOCK)', () => {
     await userEvent.selectOptions(within(dialog).getByLabelText('Reserva para imprevistos'), '40')
     await userEvent.click(within(dialog).getByLabelText('Domingo'))
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /Escribir el plan en Outlook/ }))
+    // Avisos diarios: sin aviso de inicio y el de cierre a las 5:30 p. m.
+    expect(within(dialog).getByLabelText('Hora del aviso de inicio')).toHaveValue('9:00 a. m.')
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Al empezar el día' }))
+    expect(within(dialog).queryByLabelText('Hora del aviso de inicio')).not.toBeInTheDocument()
+    const closing = within(dialog).getByLabelText('Hora del aviso de cierre')
+    await userEvent.clear(closing)
+    await userEvent.type(closing, '5:30 pm{Enter}')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar horario' }))
     expect(saveSettings).toHaveBeenCalledWith(
-      { ...everyDay, workdays: [0, 1, 2, 3, 4, 5], reserve_pct: 40, write_outlook: true },
+      {
+        ...everyDay,
+        workdays: [0, 1, 2, 3, 4, 5],
+        reserve_pct: 40,
+        write_outlook: true,
+        notify_start: null,
+        notify_end: 17 * 60 + 30,
+      },
       profile.id,
     )
     expect(await screen.findByRole('status')).toHaveTextContent('Horario guardado')

@@ -20,6 +20,26 @@ function fake(overrides: Partial<AppNotification>): AppNotification {
 }
 
 describe('notificationText', () => {
+  it('avisos diarios de FLOCK: solo números', () => {
+    const flock = (data: AppNotification['data']) =>
+      notificationText(fake({ kind: 'flock', actor: null, reminder_id: null, reminder_title: 'FLOCK', data })).text
+    const day = { fecha: '2026-12-07', con_plan: true, bloques: 4, minutos: 210, cumplidos: 0, no_cumplidos: 0, sin_marcar: 4 }
+    expect(flock({ ...day, momento: 'inicio' })).toBe('Su plan de hoy: 4 bloques (3 h 30 min).')
+    expect(flock({ ...day, momento: 'inicio', bloques: 1, minutos: 60 })).toBe('Su plan de hoy: 1 bloque (1 h).')
+    expect(flock({ ...day, momento: 'inicio', con_plan: false, bloques: 0 })).toBe('Abra FLOCK para armar su plan de hoy.')
+    expect(flock({ ...day, momento: 'cierre', cumplidos: 2, sin_marcar: 2 })).toBe(
+      'Hoy: 2 cumplidos y 2 sin marcar. Márquelos y registre su trabajo.',
+    )
+    expect(flock({ ...day, momento: 'cierre', cumplidos: 1, no_cumplidos: 1, sin_marcar: 2 })).toBe(
+      'Hoy: 1 cumplido, 1 no cumplido y 2 sin marcar. Márquelos y registre su trabajo.',
+    )
+    expect(flock({ ...day, momento: 'cierre', cumplidos: 4, sin_marcar: 0 })).toBe('Hoy: 4 bloques cumplidos. ¡Buen trabajo!')
+    expect(flock({ ...day, momento: 'cierre', cumplidos: 3, no_cumplidos: 1, sin_marcar: 0 })).toBe(
+      'Hoy: 3 cumplidos y 1 no cumplido.',
+    )
+    expect(flock({ ...day, momento: 'cierre', con_plan: false, bloques: 0, sin_marcar: 0 })).toBe('Hoy no armó plan en FLOCK.')
+  })
+
   it('reuniones de Outlook: nueva y modificada', () => {
     const nueva = fake({
       kind: 'outlook',

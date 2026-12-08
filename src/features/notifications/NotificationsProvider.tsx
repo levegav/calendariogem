@@ -149,6 +149,10 @@ export function NotificationsProvider({ userId, children }: { userId: string; ch
   const open = useCallback(
     (notification: AppNotification) => {
       if (!notification.read_at) markRead([notification.id])
+      if (notification.kind === 'flock') {
+        navigate('/tareas?vista=plan')
+        return
+      }
       const date = notificationDate(notification)
       navigate(date ? `/?vista=dia&fecha=${date}` : '/')
     },

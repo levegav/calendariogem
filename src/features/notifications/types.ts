@@ -1,6 +1,6 @@
 import type { Person } from '../calendar/types'
 
-export type NotificationKind = 'etiquetado' | 'quitado' | 'salida' | 'modificado' | 'aviso' | 'general' | 'outlook'
+export type NotificationKind = 'etiquetado' | 'quitado' | 'salida' | 'modificado' | 'aviso' | 'general' | 'outlook' | 'flock'
 
 /** Qué pasó en el calendario general. */
 export type GeneralAction = 'publicado' | 'modificado' | 'retirado' | 'eliminado'
@@ -26,6 +26,15 @@ export interface NotificationData {
   organizer?: string | null
   /** "aviso": es de una reunión de Outlook. */
   outlook?: boolean
+  /** "flock": aviso diario de inicio o de cierre, con los números del plan de ese día. */
+  momento?: 'inicio' | 'cierre'
+  fecha?: string
+  con_plan?: boolean
+  bloques?: number
+  minutos?: number
+  cumplidos?: number
+  no_cumplidos?: number
+  sin_marcar?: number
 }
 
 export interface AppNotification {

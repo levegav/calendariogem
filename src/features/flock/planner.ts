@@ -27,6 +27,9 @@ export interface FlockSettings {
   block_minutes: number
   /** Escribir los bloques en el calendario de Outlook (lo hace el agente de la VM). */
   write_outlook: boolean
+  /** Hora del aviso diario de inicio y de cierre (minutos desde la medianoche); null = sin aviso. */
+  notify_start: number | null
+  notify_end: number | null
 }
 
 export const DEFAULT_SETTINGS: FlockSettings = {
@@ -38,6 +41,8 @@ export const DEFAULT_SETTINGS: FlockSettings = {
   reserve_pct: 50,
   block_minutes: 60,
   write_outlook: false,
+  notify_start: 9 * 60,
+  notify_end: 18 * 60,
 }
 
 export const MIN_BLOCK = 30

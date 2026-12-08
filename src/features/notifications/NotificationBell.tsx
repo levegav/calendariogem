@@ -114,6 +114,10 @@ export function NotificationBell({ align = 'start' }: { align?: 'start' | 'end' 
                             <span className={`${styles.alertIcon} ${styles.outlookIcon}`} aria-hidden="true">
                               <span className="outlook-mark" />
                             </span>
+                          ) : n.kind === 'flock' ? (
+                            <span className={styles.alertIcon} aria-hidden="true">
+                              <Icon name="tasks" size={16} />
+                            </span>
                           ) : (
                             <span className={styles.alertIcon} aria-hidden="true">
                               <Icon name="bell" size={16} />

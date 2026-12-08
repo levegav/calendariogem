@@ -57,6 +57,41 @@ function changeText(n: AppNotification, base: string, when: string | undefined):
   return { text, detail: details.join(' · ') || undefined }
 }
 
+/** "1 bloque", "3 cumplidos" */
+function plural(count: number, singular: string, pluralWord: string): string {
+  return `${count} ${count === 1 ? singular : pluralWord}`
+}
+
+/** "1 h 30 min", "45 min", "2 h" */
+function duration(minutes: number): string {
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  if (h === 0) return `${m} min`
+  return m === 0 ? `${h} h` : `${h} h ${m} min`
+}
+
+/** Avisos diarios de FLOCK (fase 18): solo números del plan del día. */
+export function flockText(data: AppNotification['data']): NotificationText {
+  const bloques = data.bloques ?? 0
+  const cumplidos = data.cumplidos ?? 0
+  const noCumplidos = data.no_cumplidos ?? 0
+  const sinMarcar = data.sin_marcar ?? 0
+  if (data.momento === 'inicio') {
+    if (!data.con_plan) return { text: 'Abra FLOCK para armar su plan de hoy.' }
+    if (bloques === 0) return { text: 'Su plan de hoy no tiene bloques de trabajo.' }
+    return { text: `Su plan de hoy: ${plural(bloques, 'bloque', 'bloques')} (${duration(data.minutos ?? 0)}).` }
+  }
+  if (bloques === 0) return { text: 'Hoy no armó plan en FLOCK.' }
+  const parts = [plural(cumplidos, 'cumplido', 'cumplidos')]
+  if (noCumplidos > 0) parts.push(plural(noCumplidos, 'no cumplido', 'no cumplidos'))
+  if (sinMarcar > 0) {
+    parts.push(`${sinMarcar} sin marcar`)
+    return { text: `Hoy: ${listJoin(parts)}. Márquelos y registre su trabajo.` }
+  }
+  if (noCumplidos === 0) return { text: `Hoy: ${plural(cumplidos, 'bloque cumplido', 'bloques cumplidos')}. ¡Buen trabajo!` }
+  return { text: `Hoy: ${listJoin(parts)}.` }
+}
+
 export function notificationText(n: AppNotification): NotificationText {
   const title = `«${n.reminder_title}»`
   const who = n.actor?.full_name ?? 'Alguien'
@@ -87,6 +122,8 @@ export function notificationText(n: AppNotification): NotificationText {
       if (n.data.accion === 'modificada') return changeText(n, `Cambió la reunión de Outlook ${title}`, when)
       return { text: `Nueva reunión de Outlook: ${title}${organizer}.`, detail: when }
     }
+    case 'flock':
+      return flockText(n.data)
     case 'aviso': {
       const moment = alertMoment(n.data.minutes_before ?? 0, Boolean(n.data.all_day))
       return { text: `${moment}: ${title}`, detail: when }

@@ -99,14 +99,14 @@ isOneToOne: false
                   ]
                 },"flock_settings": {
                   Row: {
-                    "block_minutes": number,"lunch_end": number | null,"lunch_start": number | null,"reserve_pct": number,"updated_at": string,"user_id": string,"work_end": number,"work_start": number,"workdays": (number)[],"write_outlook": boolean
+                    "block_minutes": number,"lunch_end": number | null,"lunch_start": number | null,"notify_end": number | null,"notify_start": number | null,"reserve_pct": number,"updated_at": string,"user_id": string,"work_end": number,"work_start": number,"workdays": (number)[],"write_outlook": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "block_minutes"?: number,"lunch_end"?: number | null,"lunch_start"?: number | null,"reserve_pct"?: number,"updated_at"?: string,"user_id"?: string,"work_end"?: number,"work_start"?: number,"workdays"?: (number)[],"write_outlook"?: boolean
+                    "block_minutes"?: number,"lunch_end"?: number | null,"lunch_start"?: number | null,"notify_end"?: number | null,"notify_start"?: number | null,"reserve_pct"?: number,"updated_at"?: string,"user_id"?: string,"work_end"?: number,"work_start"?: number,"workdays"?: (number)[],"write_outlook"?: boolean
                   }
                   Update: {
-                    "block_minutes"?: number,"lunch_end"?: number | null,"lunch_start"?: number | null,"reserve_pct"?: number,"updated_at"?: string,"user_id"?: string,"work_end"?: number,"work_start"?: number,"workdays"?: (number)[],"write_outlook"?: boolean
+                    "block_minutes"?: number,"lunch_end"?: number | null,"lunch_start"?: number | null,"notify_end"?: number | null,"notify_start"?: number | null,"reserve_pct"?: number,"updated_at"?: string,"user_id"?: string,"work_end"?: number,"work_start"?: number,"workdays"?: (number)[],"write_outlook"?: boolean
                   }
                   Relationships: [
                     {
