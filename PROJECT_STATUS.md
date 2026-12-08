@@ -22,8 +22,8 @@
 | 14 | FLOCK: tareas de Jira (solo lectura, en vivo) | Terminada (aprobada) |
 | 15 | FLOCK: simulación del plan del día (sin escribir en Outlook) | Terminada (aprobada) |
 | 16 | FLOCK: escribir el plan en Outlook, pasar a otro día, recordatorios del Calendario GEM | Terminada (aprobada) |
-| 17 | FLOCK: trabajo registrado (Slips) copiado a Jira y Outlook, y Cerrar en Jira | Publicada (funciona en producción) |
-| 18 | FLOCK: avisos diarios de inicio y cierre en la campana | Terminada en local (falta aprobar y publicar) |
+| 17 | FLOCK: trabajo registrado (Slips) copiado a Jira y Outlook, y Cerrar en Jira | Terminada (funciona en producción) |
+| 18 | FLOCK: avisos diarios de inicio y cierre en la campana | Terminada (aprobada) |
 | Posteriores | Recurrencia, exportar a Excel, feriados, sincronización con Google | — |
 
 Regla: no se empieza una fase sin la autorización explícita del usuario.
@@ -800,7 +800,7 @@ Decisiones de Luis (las recomendadas): el Slip se escribe solo en la app y se co
 - Migración `20261209130000_flock_slip_comentarios.sql`: columna `flock_slips.jira_comment_id`; `flock_slip_jira` recibe también el id del comentario. Cambió `flock-jira`; la VM no cambia.
 - Pruebas: pgTAP 393, `npm run check` 288; la función se probó en local.
 
-## Fase 18: FLOCK, avisos diarios en la campana (08/12/2026, en local)
+## Fase 18: FLOCK, avisos diarios en la campana (08/12/2026, aprobada)
 
 Decisiones de Luis: solo en la campana; solo los días de trabajo del Horario; cada persona elige las horas; llegan aunque no haya nada pendiente.
 
@@ -811,7 +811,7 @@ Decisiones de Luis: solo en la campana; solo los días de trabajo del Horario; c
   - Salen como mensaje breve con sonido (si la app está abierta) y quedan en la campana con el ícono de Tareas. Al tocarlos abren **Tareas → Plan del día**.
 - **Migración `20261210120000_flock_avisos.sql`:** columnas `flock_settings.notify_start` y `notify_end` (minutos; null = sin aviso); tipo de notificación `flock`; `private.fire_flock_daily_notices()` y la tarea de pg_cron `flock-avisos-diarios` cada minuto. Si la persona no guardó Horario, usa lunes a viernes, 9:00 y 18:00. Un aviso por día y momento; si no salió en los 10 minutos siguientes a su hora, no se manda tarde.
 - **Pruebas:** pgTAP 411 (18 nuevas en `15_flock_avisos`: hora, días, sin aviso, no repetir, no avisar tarde, conteos, sin datos de Jira, solo con FLOCK y activo, permisos); `npm run check` 289 (textos, abrir el plan, horas en Horario; lint, tipos y build).
-- **Al publicar:** `db push` (con el hotspot) y push. No cambian las funciones ni la VM.
+- **Publicada** el 08/12/2026 (`db push` y push; sin cambios en funciones ni en la VM). Luis la probó en producción y la aprobó.
 
 ## Lista de verificación de la entrega
 
