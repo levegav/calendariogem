@@ -282,8 +282,7 @@ export function TasksPage() {
       {!result && loading && <p className="page-loading">Consultando Jira…</p>}
 
       <p className={`muted ${styles.note}`}>
-        En Jira, FLOCK solo registra el trabajo (registro de tiempo) y cierra una tarea si usted lo confirma. En
-        Outlook escribe el plan y el trabajo registrado, si lo activa en Horario.
+        En Jira, FLOCK solo registra su trabajo y cierra una tarea si usted lo confirma.
       </p>
     </section>
   )

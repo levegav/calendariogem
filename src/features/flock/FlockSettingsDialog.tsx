@@ -153,9 +153,7 @@ export function FlockSettingsDialog({
           <span>
             <span className="check-row-title">Escribir el plan en Outlook</span>
             <small className="muted">
-              Los bloques aparecen en su calendario de Outlook como "FLOCK · clave · título", en Tentativo, y el trabajo
-              registrado como "Slip · clave · título", en Libre; sin alarma y sin invitar a nadie (tarda hasta un
-              minuto). Al apagarlo, se borran de Outlook.
+              Su plan y su trabajo registrado también aparecen en su calendario de Outlook. Al apagarlo, se quitan.
             </small>
           </span>
         </label>

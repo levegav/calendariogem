@@ -158,8 +158,7 @@ export function SlipDialog({
         </label>
 
         <p className="muted">
-          Se copia a Jira como registro de tiempo (lo ven quienes tienen acceso a la tarea) y, si escribe el plan en
-          Outlook, como cita en Libre.
+          Se registra en la tarea de Jira y la nota queda como comentario.
         </p>
 
         <div className="actions">

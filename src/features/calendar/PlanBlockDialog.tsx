@@ -180,7 +180,7 @@ export function PlanBlockDialog({
 
         <p className="muted">
           {block.outlook_id
-            ? 'También está en su calendario de Outlook, como Tentativo. '
+            ? 'También está en su calendario de Outlook. '
             : 'Este bloque no está en Outlook. '}
           Lo armó FLOCK según el puntaje de las tareas, su horario, sus reuniones y sus recordatorios.
         </p>
