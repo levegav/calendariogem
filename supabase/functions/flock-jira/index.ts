@@ -16,22 +16,19 @@ import {
   basicAuth,
   commentBody,
   commentId,
-  describeHttpError,
   describeWorklogError,
+  jiraFetch,
+  JiraError,
   KEY_PATTERN,
-  MAX_PAGES,
+  loadTasks,
   pickCloseTransition,
   worklogBody,
   worklogId,
-  parseSearchPage,
-  searchBody,
   SITE_PATTERN,
   type ConnectionStatus,
-  type JiraTask,
 } from './jira.ts'
 
 const ALLOWED_ORIGINS = ['https://calendariogem.pages.dev', 'http://localhost:5173', 'http://127.0.0.1:5173']
-const TIMEOUT_MS = 15_000
 
 function corsHeaders(origin: string | null): Record<string, string> {
   const headers: Record<string, string> = {
@@ -49,15 +46,6 @@ class HttpError extends Error {
   }
 }
 
-/** Error de Jira: se informa al usuario y queda como estado de la conexión. */
-class JiraError extends Error {
-  constructor(public connection: ConnectionStatus, message: string, public httpStatus = 0) {
-    super(message)
-  }
-}
-
-type Describe = (status: number) => { status: ConnectionStatus; message: string }
-
 function readKey(newName: string, legacyName: string): string {
   const raw = Deno.env.get(newName)
   if (raw) {
@@ -74,51 +62,6 @@ function readKey(newName: string, legacyName: string): string {
 }
 
 const clientOptions = { auth: { persistSession: false, autoRefreshToken: false } }
-
-async function jiraFetch(
-  site: string,
-  auth: string,
-  path: string,
-  init?: RequestInit,
-  describe: Describe = describeHttpError,
-): Promise<unknown> {
-  let response: Response
-  try {
-    response = await fetch(`${site}${path}`, {
-      ...init,
-      redirect: 'error',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { Authorization: auth, Accept: 'application/json', 'Content-Type': 'application/json' },
-    })
-  } catch (error) {
-    console.error('jira fetch', path, error)
-    throw new JiraError('error', 'No se pudo conectar con Jira. Revise la dirección del sitio o intente de nuevo.')
-  }
-  if (!response.ok) {
-    await response.body?.cancel()
-    const { status, message } = describe(response.status)
-    throw new JiraError(status, message, response.status)
-  }
-  // DELETE y las transiciones responden 204 sin cuerpo.
-  const raw = await response.text()
-  return raw ? JSON.parse(raw) : null
-}
-
-async function loadTasks(site: string, auth: string): Promise<{ tasks: JiraTask[]; truncated: boolean }> {
-  const tasks: JiraTask[] = []
-  let next: string | undefined
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const body = await jiraFetch(site, auth, '/rest/api/3/search/jql', {
-      method: 'POST',
-      body: JSON.stringify(searchBody(next)),
-    })
-    const result = parseSearchPage(body, site)
-    tasks.push(...result.tasks)
-    if (!result.nextPageToken) return { tasks, truncated: false }
-    next = result.nextPageToken
-  }
-  return { tasks, truncated: true }
-}
 
 // ---------------------------------------------------------------------------
 // Fase 17: Slips y cerrar en Jira

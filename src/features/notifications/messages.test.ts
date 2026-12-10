@@ -40,6 +40,17 @@ describe('notificationText', () => {
     expect(flock({ ...day, momento: 'cierre', con_plan: false, bloques: 0, sin_marcar: 0 })).toBe('Hoy no armó plan en FLOCK.')
   })
 
+  it('FLOCK: el servidor no pudo armar el plan', () => {
+    const flock = (data: AppNotification['data']) =>
+      notificationText(fake({ kind: 'flock', actor: null, reminder_id: null, reminder_title: 'FLOCK', data })).text
+    expect(flock({ momento: 'sin_plan', fecha: '2026-12-07', motivo: 'jira' })).toBe(
+      'No se pudo armar su plan de hoy porque Jira no respondió. Abra Tareas para armarlo.',
+    )
+    expect(flock({ momento: 'sin_plan', fecha: '2026-12-07', motivo: 'token' })).toBe(
+      'No se pudo armar su plan de hoy: Jira no aceptó la conexión. Revise "Conexión con Jira" en Tareas.',
+    )
+  })
+
   it('reuniones de Outlook: nueva y modificada', () => {
     const nueva = fake({
       kind: 'outlook',

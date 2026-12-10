@@ -24,6 +24,7 @@
 | 16 | FLOCK: escribir el plan en Outlook, pasar a otro día, recordatorios del Calendario GEM | Terminada (aprobada) |
 | 17 | FLOCK: trabajo registrado (Slips) copiado a Jira y Outlook, y Cerrar en Jira | Terminada (funciona en producción) |
 | 18 | FLOCK: avisos diarios de inicio y cierre en la campana | Terminada (aprobada) |
+| 19 | FLOCK: el plan del día se arma solo 15 minutos antes de la entrada | Publicada, pendiente de aprobación |
 | Posteriores | Recurrencia, exportar a Excel, feriados, sincronización con Google | — |
 
 Regla: no se empieza una fase sin la autorización explícita del usuario.
@@ -812,6 +813,18 @@ Decisiones de Luis: solo en la campana; solo los días de trabajo del Horario; c
 - **Migración `20261210120000_flock_avisos.sql`:** columnas `flock_settings.notify_start` y `notify_end` (minutos; null = sin aviso); tipo de notificación `flock`; `private.fire_flock_daily_notices()` y la tarea de pg_cron `flock-avisos-diarios` cada minuto. Si la persona no guardó Horario, usa lunes a viernes, 9:00 y 18:00. Un aviso por día y momento; si no salió en los 10 minutos siguientes a su hora, no se manda tarde.
 - **Pruebas:** pgTAP 411 (18 nuevas en `15_flock_avisos`: hora, días, sin aviso, no repetir, no avisar tarde, conteos, sin datos de Jira, solo con FLOCK y activo, permisos); `npm run check` 289 (textos, abrir el plan, horas en Horario; lint, tipos y build).
 - **Publicada** el 08/12/2026 (`db push` y push; sin cambios en funciones ni en la VM). Luis la probó en producción y la aprobó.
+
+## Fase 19: FLOCK, plan automático antes de la hora de entrada (10/12/2026, publicada)
+
+Pedido de Luis tras la prueba del usuario final: el plan salía desde la hora en que se abría la app (si entraba tarde, cabían menos tareas) y no existía si no la abría. Decisiones de Luis: el servidor arma el plan **15 minutos antes de la hora de entrada**, cubriendo el día completo; **sin** botón "Abrir en Outlook" (descartado).
+
+- **Cómo funciona:** pg_cron `flock-plan-automatico` (cada minuto) → si alguien necesita su plan, llama por pg_net a la nueva Edge Function **`flock-plan`** (token en Vault y en sus secretos). La función trae las tareas de Jira con el token guardado, lee horario, reuniones y recordatorios, calcula y guarda el plan. Si la persona tiene Outlook activado, el agente de la VM lo escribe en el minuto siguiente (la VM no cambia).
+- **Mismas reglas que la app:** el cálculo pasó a `supabase/functions/_shared/planner.ts` y `dates.ts`; la app los reexporta (`src/features/flock/planner.ts`, `src/lib/dates.ts`) y usa la misma función para el primer plan del día (`firstPlanOfDay`). Las reglas no cambiaron.
+- **Casos:** si la app ya armó el plan, el servidor no hace nada; si el día tenía bloques pasados por Recalcular, se respetan; fuera de la oficina todo el día guarda un plan vacío; día no laboral, nada. Si Jira falla, reintenta cada 5 minutos (máximo 4 intentos) y luego avisa una vez en la campana: "No se pudo armar su plan de hoy porque Jira no respondió. Abra Tareas para armarlo." o, si Jira rechazó el token, "…Revise "Conexión con Jira" en Tareas.". El plan se sigue armando al abrir la app si el servidor no pudo.
+- **Migración `20261211120000_flock_plan_automatico.sql`:** tabla `private.flock_auto_plan` (intentos por día); `private.flock_auto_plan_pending`, `private.request_flock_auto_plan` y la tarea de pg_cron; para service_role: `flock_auto_plan_claim`, `flock_auto_plan_context` (solo horas y estados; sin asuntos ni títulos), `flock_auto_save_plan` y `flock_auto_plan_result`. El cuerpo de `flock_save_plan` pasó a `private.flock_save_plan_core` (la función de la app no cambió de firma ni de comportamiento). Nuevo `momento` `sin_plan` en las notificaciones `flock`.
+- **`flock-jira`:** la consulta a Jira (`jiraFetch`, `loadTasks`, `JiraError`) pasó a `flock-jira/jira.ts`, compartida con `flock-plan`. Mismo comportamiento; hay que volver a desplegarla.
+- **Pruebas:** pgTAP 444 (33 nuevas en `16_flock_plan_automatico`: cuándo toca, horario propio, ya con plan, día incompleto, turnos y 4 intentos, aviso único, contexto sin textos, guardar, permisos); `npm run check` 300 (10 de `flock-plan/run.test.ts` y el texto del aviso). En local: la base llamó sola a la función por pg_net y respondió bien; token incorrecto rechazado; `flock-jira` carga bien. El caso con Jira real se verifica en producción.
+- **Publicada** el 10/12/2026: `db push` de la migración, secreto `FLOCK_PLAN_TOKEN` (64 caracteres al azar, también en Vault como `flock_plan_token`, junto a `flock_plan_url`), `flock-plan` y `flock-jira` desplegadas (`--use-api`) y push a `main`. Verificado en producción: la tarea `flock-plan-automatico` corre cada minuto sin errores y la función responde con el token correcto (sin nadie pendiente) y rechaza uno incorrecto (401). Falta ver el primer plan armado solo, el 11/12 a las 7:45.
 
 ## Lista de verificación de la entrega
 

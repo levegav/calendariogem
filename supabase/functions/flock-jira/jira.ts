@@ -1,5 +1,6 @@
-// Partes puras de la Edge Function flock-jira (sin Deno): consulta a Jira,
-// conversión de las tareas y mensajes de error. Se prueban con Vitest.
+// Partes de la Edge Function flock-jira sin Deno: consulta a Jira, conversión
+// de las tareas y mensajes de error. Se prueban con Vitest. La Edge Function
+// flock-plan (fase 19) también las usa para traer las tareas.
 
 export const SITE_PATTERN = /^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.atlassian\.net$/
 
@@ -138,6 +139,67 @@ export function describeHttpError(status: number): { status: ConnectionStatus; m
     return { status: 'error', message: 'Jira recibió demasiadas consultas. Espere un minuto y vuelva a intentar.' }
   }
   return { status: 'error', message: `Jira respondió con un error (${status}). Intente de nuevo en unos minutos.` }
+}
+
+export const TIMEOUT_MS = 15_000
+
+/** Error de Jira: se informa al usuario y queda como estado de la conexión. */
+export class JiraError extends Error {
+  connection: ConnectionStatus
+  httpStatus: number
+  constructor(connection: ConnectionStatus, message: string, httpStatus = 0) {
+    super(message)
+    this.connection = connection
+    this.httpStatus = httpStatus
+  }
+}
+
+export type Describe = (status: number) => { status: ConnectionStatus; message: string }
+
+export async function jiraFetch(
+  site: string,
+  auth: string,
+  path: string,
+  init?: RequestInit,
+  describe: Describe = describeHttpError,
+): Promise<unknown> {
+  let response: Response
+  try {
+    response = await fetch(`${site}${path}`, {
+      ...init,
+      redirect: 'error',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { Authorization: auth, Accept: 'application/json', 'Content-Type': 'application/json' },
+    })
+  } catch (error) {
+    console.error('jira fetch', path, error)
+    throw new JiraError('error', 'No se pudo conectar con Jira. Revise la dirección del sitio o intente de nuevo.')
+  }
+  if (!response.ok) {
+    await response.body?.cancel()
+    const { status, message } = describe(response.status)
+    throw new JiraError(status, message, response.status)
+  }
+  // DELETE y las transiciones responden 204 sin cuerpo.
+  const raw = await response.text()
+  return raw ? JSON.parse(raw) : null
+}
+
+/** Las tareas abiertas asignadas a la persona (hasta MAX_PAGES páginas). */
+export async function loadTasks(site: string, auth: string): Promise<{ tasks: JiraTask[]; truncated: boolean }> {
+  const tasks: JiraTask[] = []
+  let next: string | undefined
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const body = await jiraFetch(site, auth, '/rest/api/3/search/jql', {
+      method: 'POST',
+      body: JSON.stringify(searchBody(next)),
+    })
+    const result = parseSearchPage(body, site)
+    tasks.push(...result.tasks)
+    if (!result.nextPageToken) return { tasks, truncated: false }
+    next = result.nextPageToken
+  }
+  return { tasks, truncated: true }
 }
 
 // ---------------------------------------------------------------------------

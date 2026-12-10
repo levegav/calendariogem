@@ -12,9 +12,11 @@ import type { CalendarEvent } from '../calendar/types'
 import {
   CARRY_WORKDAYS,
   DEFAULT_SETTINGS,
+  firstPlanOfDay,
   planDay,
   planLater,
   planStart,
+  toKept,
   type DayPlan,
   type FlockSettings,
   type KeptBlock,
@@ -159,17 +161,12 @@ export async function syncTitles(tasks: JiraTask[]): Promise<void> {
   if (error) throw error
 }
 
-const toKept = (b: PlanBlock): KeptBlock => ({
-  taskKey: b.task_key,
-  start: toCostaRica(b.start_at).minutes,
-  minutes: b.minutes,
-  counts: b.status !== 'no_cumplido',
-})
-
 /**
  * Si hoy es día laboral y todavía no tiene plan, lo calcula y lo guarda
- * (congelado). Si solo tenía bloques que Recalcular pasó de otro día, los
- * respeta (salvo los de tareas que ya no están abiertas) y arma el resto.
+ * (congelado). Normalmente ya lo armó el servidor 15 minutos antes de la hora
+ * de entrada (fase 19); esto cubre cuando no pudo o la app se abre antes. Si
+ * solo tenía bloques que Recalcular pasó de otro día, los respeta (salvo los de
+ * tareas que ya no están abiertas) y arma el resto.
  * Devuelve true si lo guardó. Si otra pestaña se adelantó, no hace nada.
  */
 export async function ensureTodayPlan(tasks: JiraTask[], userId: string, now = new Date()): Promise<boolean> {
@@ -182,18 +179,15 @@ export async function ensureTodayPlan(tasks: JiraTask[], userId: string, now = n
     listDayMeetings(userId, today),
     day ? listPlanBlocks(today, addDays(today, 1)) : Promise.resolve([]),
   ])
-  const open = new Set(tasks.map((t) => t.key))
-  const closed = existing.filter((b) => b.status === 'planeado' && !open.has(b.task_key))
-  const kept = existing.filter((b) => !closed.includes(b)).map(toKept)
-  const plan = planDay({
+  const { plan, dropKeys } = firstPlanOfDay({
     date: today,
     tasks,
     meetings,
     settings,
-    from: planStart(toCostaRica(now).minutes, settings),
-    kept,
+    existing,
+    nowMinutes: toCostaRica(now).minutes,
   })
-  return savePlan(today, plan.blocks, tasks, null, [...new Set(closed.map((b) => b.task_key))])
+  return savePlan(today, plan.blocks, tasks, null, dropKeys)
 }
 
 export interface RecalculateResult {

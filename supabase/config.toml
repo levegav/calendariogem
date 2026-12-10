@@ -435,3 +435,8 @@ verify_jwt = false
 # FLOCK: consulta en vivo las tareas de Jira del usuario (valida la sesión adentro).
 [functions.flock-jira]
 verify_jwt = false
+
+# FLOCK (fase 19): arma el plan del día antes de la hora de entrada. La llama
+# pg_cron por pg_net; se valida con su propio token (x-plan-token) adentro.
+[functions.flock-plan]
+verify_jwt = false

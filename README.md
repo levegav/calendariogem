@@ -100,7 +100,7 @@ Las reuniones del calendario de Outlook de cada persona se ven en el Calendario 
 - Las citas de FLOCK no aparecen en Outlook: en el registro de la VM sale "FLOCK …: falta el permiso de Editor de svccalendario sobre este calendario", o la VM todavía tiene el script 1.1 (ver `private.outlook_agent.version`).
 - "Exchange no aceptó la cuenta de la tarea": falta `neptune.gemconsulting.inc` en `BackConnectionHostNames` (loopback check), la tarea no está corriendo como `svccalendario`, o cambió su contraseña (actualizarla en la tarea programada).
 
-## FLOCK: tareas de Jira, plan del día y trabajo registrado (Fases 14 a 18)
+## FLOCK: tareas de Jira, plan del día y trabajo registrado (Fases 14 a 19)
 
 Módulo para priorizar el trabajo con las tareas de **Jira Cloud**. En Jira solo **registra el trabajo** (registro de tiempo) y **cierra una tarea si la persona lo confirma**; en Outlook escribe el plan y el trabajo registrado, si la persona lo activa.
 
@@ -123,8 +123,14 @@ Módulo para priorizar el trabajo con las tareas de **Jira Cloud**. En Jira solo
   - Se puede registrar trabajo de hoy o de los últimos 60 días, de 5 a 720 minutos. Los de más de un año se borran solos.
 - **Cerrar en Jira (Fase 17):** bajo un bloque cumplido sale "¿La tarea quedó terminada?" con **Cerrar en Jira**; pide confirmación y pasa la tarea a un estado terminado. Si el flujo de Jira pide datos para cerrarla o no tiene un paso directo, avisa que se cierre en Jira.
 - **Avisos diarios (Fase 18):** en **Horario → Avisos diarios en la campana**, cada persona elige la hora del aviso **al empezar el día** (9:00 por defecto) y **al cerrar el día** (18:00), o los apaga. Llegan a la campana solo en sus días de trabajo, aunque no haya nada pendiente, y abren **Tareas → Plan del día**. Solo llevan números (bloques, tiempo, cumplidos, sin marcar). Los manda pg_cron (`flock-avisos-diarios`, cada minuto, `private.fire_flock_daily_notices`): uno por día y momento, y si no salió en los 10 minutos siguientes a su hora no se manda tarde.
+- **Plan automático (Fase 19):** el plan del día se arma solo **15 minutos antes de la hora de entrada** de cada persona (según su Horario), aunque no abra la app, y cubre el día completo desde la entrada. Si tiene Outlook activado, los bloques llegan a su calendario uno o dos minutos después.
+  - pg_cron (`flock-plan-automatico`, cada minuto) revisa con `private.flock_auto_plan_pending` quién lo necesita: activo, con FLOCK y Jira conectado, día de trabajo, desde 15 minutos antes de la entrada hasta la salida y sin plan completo. Si hay alguien, llama por pg_net a la Edge Function `flock-plan` con la dirección y el token guardados en Vault (`flock_plan_url`, `flock_plan_token`). Si faltan, no se llama y el plan se arma al abrir la app, como antes.
+  - `flock-plan` toma a esas personas (`flock_auto_plan_claim`, cuenta el intento), trae sus tareas de Jira con el token guardado, lee su horario, sus reuniones y sus recordatorios (`flock_auto_plan_context`) y guarda el plan (`flock_auto_save_plan`). Calcula con **las mismas reglas que la app**: el código está en `supabase/functions/_shared/planner.ts` y `dates.ts`, y la app lo reexporta.
+  - Si la app se abre antes y ya armó el plan, el servidor no hace nada. Si Jira falla, reintenta cada 5 minutos, hasta 4 veces; después la campana avisa una vez ("No se pudo armar su plan de hoy…") y el plan se arma al abrir la app. Los intentos están en `private.flock_auto_plan` (se borran a los 30 días).
+  - **Configurar (una vez):** `npx supabase secrets set FLOCK_PLAN_TOKEN=<token largo al azar>`; `npx supabase functions deploy flock-plan`; y en el SQL Editor: `select vault.create_secret('https://<proyecto>.supabase.co/functions/v1/flock-plan', 'flock_plan_url');` y `select vault.create_secret('<el mismo token>', 'flock_plan_token');`.
+  - Revisar: Integrations > Cron (tarea `flock-plan-automatico`), la tabla `net._http_response` (respuestas de la función, con `outcomes`) y los registros de la función.
 - Si la empresa restringe por IP el acceso a Atlassian, la consulta desde Supabase falla con "sin permiso". La alternativa sería leer Jira desde el agente de la VM.
-- Desplegar la función: `npx supabase functions deploy flock-jira` (con `verify_jwt = false` en `config.toml`, porque la sesión se valida adentro). Las fases 16 y 17 también cambiaron `outlook-agent`.
+- Desplegar las funciones: `npx supabase functions deploy flock-jira` y `npx supabase functions deploy flock-plan` (las dos con `verify_jwt = false` en `config.toml`: la primera valida la sesión adentro y la segunda, su token). Las fases 16 y 17 también cambiaron `outlook-agent`. `flock-jira` y `flock-plan` comparten `flock-jira/jira.ts`: si cambia, se despliegan las dos.
 
 ## Instalar la app (teléfono o computadora)
 

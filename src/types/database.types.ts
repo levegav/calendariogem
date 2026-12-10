@@ -467,6 +467,20 @@ isOneToOne: false
 "complete_password_change":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"flock_auto_plan_claim":
+{ Args: { "p_limit"?: number,"p_now"?: string }; Returns: {
+              "plan_date": string,"user_id": string
+            }[]
+                           },
+"flock_auto_plan_context":
+{ Args: { "p_date": string,"p_user_id": string }; Returns: Json
+                           },
+"flock_auto_plan_result":
+{ Args: { "p_date": string,"p_error"?: string,"p_user_id": string }; Returns: undefined
+                           },
+"flock_auto_save_plan":
+{ Args: { "p_blocks": Json,"p_date": string,"p_drop_keys"?: (string)[],"p_user_id": string }; Returns: boolean
+                           },
 "flock_delete_jira":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },

@@ -72,6 +72,11 @@ function duration(minutes: number): string {
 
 /** Avisos diarios de FLOCK (fase 18): solo números del plan del día. */
 export function flockText(data: AppNotification['data']): NotificationText {
+  if (data.momento === 'sin_plan') {
+    return data.motivo === 'token'
+      ? { text: 'No se pudo armar su plan de hoy: Jira no aceptó la conexión. Revise "Conexión con Jira" en Tareas.' }
+      : { text: 'No se pudo armar su plan de hoy porque Jira no respondió. Abra Tareas para armarlo.' }
+  }
   const bloques = data.bloques ?? 0
   const cumplidos = data.cumplidos ?? 0
   const noCumplidos = data.no_cumplidos ?? 0
